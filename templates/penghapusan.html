@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block body %}
+<h1>Arsip Usulan Penghapusan Buku <button class="btn sm right noprint" onclick="print()">Cetak</button></h1>
+<p class="hint">Buku rusak / edisi kurikulum lama yang disimpan di gudang belakang. Tanggal cetak: {{ tgl_id(today) }}</p>
+{% if rows %}<div class="tw"><table><tr><th>No</th><th>Kode induk</th><th>Judul</th><th>Mapel</th><th>Kelas</th><th>Tahun masuk</th><th>Lokasi</th><th>Keterangan</th></tr>
+{% for b in rows %}<tr><td>{{ loop.index }}</td><td>{{ b.kode }}</td><td>{{ b.judul }}</td><td>{{ b.mapel_nama }}</td><td>{{ b.kelas or '-' }}</td><td>{{ b.tahun or '-' }}</td><td>{{ b.lokasi }}</td><td>{{ b.catatan or '' }}</td></tr>{% endfor %}</table></div>
+<p><b>Total: {{ rows|length }} eksemplar</b></p>
+<table style="margin-top:50px;border:0"><tr><td style="border:0;width:50%">Pustakawan<br><br><br><br>(................................)</td><td style="border:0">Kepala Perpustakaan<br><br><br><br>(................................)</td></tr></table>
+{% else %}<div class="card empty">Belum ada buku berstatus Usulan Penghapusan.</div>{% endif %}{% endblock %}

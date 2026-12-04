@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% from "macros.html" import csrf, status_tag with context %}{% block body %}
+<h1>{{ p.nama }} <small class="hint">{{ p.nomor_id }} · {{ p.rombel or 'Guru' }}</small></h1>
+{% if blokir %}<div class="flash error"><b>Diblokir:</b> memiliki tanggungan buku hilang – {% for x in blokir %}{{ x.kode }} ({{ x.judul }}){{ ', ' if not loop.last }}{% endfor %}. Peminjaman baru ditolak hingga status "Sudah Diganti".</div>{% endif %}
+<div class="tw"><table><tr><th>Tgl pinjam</th><th>Kode</th><th>Judul</th><th>Jatuh tempo</th><th>Kembali</th><th>Status</th><th class="n">Denda</th><th></th></tr>
+{% for r in riwayat %}<tr><td>{{ tgl_id(r.tgl_pinjam) }}</td><td>{{ r.kode }}</td><td>{{ r.judul }}</td><td>{{ tgl_id(r.jatuh_tempo) if r.jatuh_tempo else '-' }}</td><td>{{ tgl_id(r.tgl_kembali) if r.tgl_kembali else '-' }}</td><td>{{ status_tag(r.status) }}</td><td class="n">{{ rupiah(r.denda) }}</td>
+<td>{% if r.status=='Dipinjam' %}<form class="inline" method="post" action="{{ url_for('pinjaman_hilang', pid=r.id) }}" onsubmit="return confirm('Tandai hilang?')">{{ csrf() }}<button class="btn sm amber">Tandai hilang</button></form>
+{% elif r.status=='Hilang' %}<form class="inline" method="post" action="{{ url_for('pinjaman_diganti', pid=r.id) }}">{{ csrf() }}<button class="btn sm">Sudah diganti</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="8" class="empty">Belum ada riwayat.</td></tr>{% endfor %}</table></div>
+<p><a href="{{ url_for('peminjam') }}">← Kembali</a></p>{% endblock %}

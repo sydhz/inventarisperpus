@@ -1,0 +1,10 @@
+{% macro csrf() %}<input type="hidden" name="_csrf" value="{{ csrf_token() }}">{% endmacro %}
+{% macro pager(page, pages, total) %}
+{% set a = request.args.to_dict() %}
+<div class="pager noprint"><span>{{ total }} data</span>
+{% if page>1 %}{% set _ = a.update({'page': page-1}) %}<a href="?{{ a|urlencode }}">‹ Sebelumnya</a>{% endif %}
+<span>Hal. {{ page }} / {{ pages }}</span>
+{% if page<pages %}{% set _ = a.update({'page': page+1}) %}<a href="?{{ a|urlencode }}">Berikutnya ›</a>{% endif %}</div>
+{% endmacro %}
+{% macro kondisi_tag(k) %}<span class="tag {{ 'ok' if k=='Layak' else ('warn' if k=='Rusak' else 'bad') }}">{{ k }}</span>{% endmacro %}
+{% macro status_tag(s) %}<span class="tag {{ 'ok' if s=='Dikembalikan' or s=='Diganti' else ('warn' if s=='Dipinjam' else 'bad') }}">{{ s }}</span>{% endmacro %}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block body %}<h1>Pencarian Cepat</h1>
+<div class="card"><label>Judul, kode buku, atau nama peminjam (pemindai barcode/QR langsung mengisi kolom ini)</label>
+<input id="s" data-scan autofocus autocomplete="off" placeholder="ketik atau scan…"><div class="hint" id="info"></div></div>
+<h2>Buku</h2><div id="rb"></div><h2>Peminjam</h2><div id="rp"></div>{% endblock %}
+{% block script %}<script>
+const s=document.getElementById('s'),info=document.getElementById('info');
+const tag=(k)=>'<span class="tag '+(k==='Layak'?'ok':k==='Rusak'?'warn':'bad')+'">'+esc(k)+'</span>';
+const run=debounce(async()=>{
+  const v=s.value.trim();if(!v){rb.innerHTML=rp.innerHTML='';info.textContent='';return}
+  const t0=performance.now();
+  const d=await (await fetch('{{ url_for("api_cari") }}?q='+encodeURIComponent(v))).json();
+  info.textContent=(d.buku.length+d.peminjam.length)+' hasil · '+Math.round(performance.now()-t0)+' ms';
+  document.getElementById('rb').innerHTML=d.buku.length?'<div class="tw"><table><tr><th>Kode</th><th>Judul</th><th>Kelas</th><th>Kategori</th><th>Kondisi</th><th>Status</th><th>Lokasi</th></tr>'+
+   d.buku.map(b=>'<tr><td><b>'+esc(b.kode)+'</b></td><td>'+esc(b.judul)+'</td><td>'+(b.kelas||'-')+'</td><td>'+esc(b.kategori)+'</td><td>'+tag(b.kondisi)+'</td><td>'+
+   (b.dipinjam_oleh?'<span class="tag warn">Dipinjam: '+esc(b.dipinjam_oleh)+'</span>':(b.kondisi==='Layak'?'<span class="tag ok">Tersedia</span>':'-'))+'</td><td>'+esc(b.lokasi)+'</td></tr>').join('')+'</table></div>':'<div class="card empty">Tidak ada buku.</div>';
+  document.getElementById('rp').innerHTML=d.peminjam.length?'<div class="tw"><table><tr><th>NIS/NIP</th><th>Nama</th><th>Rombel</th><th>Sedang dipinjam</th><th>Status</th></tr>'+
+   d.peminjam.map(p=>'<tr><td>'+esc(p.nomor_id)+'</td><td><a href="/peminjam/'+p.id+'">'+esc(p.nama)+'</a></td><td>'+esc(p.rombel||'Guru')+'</td><td>'+esc(p.pinjaman||'-')+'</td><td>'+(p.hilang?'<span class="tag bad">Diblokir</span>':'<span class="tag ok">Aktif</span>')+'</td></tr>').join('')+'</table></div>':'<div class="card empty">Tidak ada peminjam.</div>';
+},120);
+s.addEventListener('input',run);s.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();run()}});
+</script>{% endblock %}

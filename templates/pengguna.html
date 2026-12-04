@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% from "macros.html" import csrf with context %}{% block body %}<h1>Akun Pengguna</h1>
+<form class="card" method="post">{{ csrf() }}<div class="row"><div><label>Nama pengguna</label><input name="username" required></div><div><label>Nama lengkap</label><input name="nama" required></div>
+<div><label>Kata sandi (min. 6)</label><input type="password" name="password" required minlength="6"></div>
+<div><label>Peran</label><select name="role"><option value="siswa">Siswa (hanya katalog)</option><option value="admin">Admin (pustakawan / kepala)</option></select></div><div><button class="btn">Buat akun</button></div></div></form>
+<div class="tw"><table><tr><th>Pengguna</th><th>Nama</th><th>Peran</th><th>Ganti sandi</th><th></th></tr>
+{% for u in rows %}<tr><td>{{ u.username }}</td><td>{{ u.nama }}</td><td>{{ u.role }}</td>
+<td><form class="inline" method="post" action="{{ url_for('pengguna_sandi', uid=u.id) }}">{{ csrf() }}<input type="password" name="password" placeholder="sandi baru" style="width:150px"> <button class="btn sm sec">Ubah</button></form></td>
+<td><form class="inline" method="post" action="{{ url_for('pengguna_hapus', uid=u.id) }}" onsubmit="return confirm('Hapus akun?')">{{ csrf() }}<button class="btn sm red">Hapus</button></form></td></tr>{% endfor %}</table></div>
+<p class="hint">Ganti kata sandi bawaan (admin / admin123, siswa / siswa123) sebelum dipakai.</p>{% endblock %}

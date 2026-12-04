@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block title %}Masuk{% endblock %}{% block body %}
+<div class="card login"><h1>Perpustakaan Sekolah</h1><p class="hint">Masuk sebagai Admin (pustakawan/kepala perpustakaan) atau Siswa.</p>
+<form method="post">{% from "macros.html" import csrf with context %}{{ csrf() }}
+<div style="margin-bottom:12px"><label>Nama pengguna</label><input name="username" autofocus required></div>
+<div style="margin-bottom:14px"><label>Kata sandi</label><input name="password" type="password" required></div>
+<button class="btn" style="width:100%">Masuk</button></form></div>{% endblock %}

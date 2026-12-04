@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Inventaris Perpustakaan{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
+<body>
+{% if user %}
+<header class="top"><a class="brand" href="{{ url_for('index') }}">Inventaris Perpustakaan SMP</a>
+ <div class="who">{{ user.nama }} ({{ 'Admin' if user.role=='admin' else 'Siswa' }})
+ <form method="post" action="{{ url_for('logout') }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn sm ghost">Keluar</button></form></div></header>
+{% set ep = request.endpoint %}
+<nav class="menu">
+{% if user.role=='admin' %}
+ <a href="{{ url_for('dashboard') }}" class="{{ 'on' if ep=='dashboard' }}">Dashboard</a>
+ <a href="{{ url_for('cari') }}" class="{{ 'on' if ep=='cari' }}">Cari</a>
+ <a href="{{ url_for('buku_list') }}" class="{{ 'on' if ep and ep.startswith('buku') }}">Inventaris Buku</a>
+ <a href="{{ url_for('pinjam') }}" class="{{ 'on' if ep=='pinjam' }}">Peminjaman</a>
+ <a href="{{ url_for('kembali') }}" class="{{ 'on' if ep and ep.startswith('kembali') }}">Pengembalian</a>
+ <a href="{{ url_for('pinjaman_list') }}" class="{{ 'on' if ep=='pinjaman_list' }}">Riwayat</a>
+ <a href="{{ url_for('peminjam') }}" class="{{ 'on' if ep and ep.startswith('peminjam') }}">Peminjam</a>
+ <a href="{{ url_for('kondisi') }}" class="{{ 'on' if ep in ('kondisi','penghapusan') }}">Kondisi &amp; Penghapusan</a>
+ <a href="{{ url_for('laporan') }}" class="{{ 'on' if ep=='laporan' }}">Laporan</a>
+ <a href="{{ url_for('mapel') }}" class="{{ 'on' if ep=='mapel' }}">Mapel</a>
+ <a href="{{ url_for('pengguna') }}" class="{{ 'on' if ep=='pengguna' }}">Akun</a>
+{% endif %}
+ <a href="{{ url_for('katalog') }}" class="{{ 'on' if ep=='katalog' }}">Katalog</a>
+</nav>
+{% endif %}
+<main>
+{% for cat, msg in get_flashed_messages(with_categories=true) %}<div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}
+{% block body %}{% endblock %}
+</main>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+{% block script %}{% endblock %}
+</body></html>

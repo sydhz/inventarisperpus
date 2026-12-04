@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block body %}<h1>Dashboard</h1>
+<div class="grid g4">
+<div class="stat"><b>{{ s.total }}</b><span>Total eksemplar</span></div>
+<div class="stat"><b>{{ s.layak or 0 }}</b><span>Kondisi layak</span></div>
+<div class="stat"><b>{{ dipinjam }}</b><span>Sedang dipinjam</span></div>
+<div class="stat warn"><b>{{ s.rusak or 0 }}</b><span>Rusak</span></div>
+<div class="stat warn"><b>{{ s.usulan or 0 }}</b><span>Usulan penghapusan</span></div>
+<div class="stat bad"><b>{{ s.hilang or 0 }}</b><span>Hilang</span></div>
+<div class="stat bad"><b>{{ diblokir }}</b><span>Peminjam diblokir</span></div>
+<div class="stat bad"><b>{{ telat|length }}</b><span>Novel terlambat</span></div></div>
+<h2>Novel/buku umum terlambat</h2>
+{% if telat %}<div class="tw"><table><tr><th>Kode</th><th>Judul</th><th>Peminjam</th><th>Jatuh tempo</th><th class="n">Telat</th><th class="n">Denda berjalan</th></tr>
+{% for t in telat %}<tr><td>{{ t.kode }}</td><td>{{ t.judul }}</td><td>{{ t.nama }} ({{ t.rombel or 'Guru' }})</td><td>{{ tgl_id(t.jatuh_tempo) }}</td><td class="n">{{ t.hari }} hari</td><td class="n">{{ rupiah(t.hari*DENDA) }}</td></tr>{% endfor %}</table></div>
+{% else %}<div class="card empty">Tidak ada keterlambatan 🎉</div>{% endif %}
+<h2>Eksemplar per tingkat kelas</h2>
+<div class="grid g4">{% for k in per_kelas %}<div class="stat"><b>{{ k.n }}</b><span>{{ 'Kelas '~k.kelas if k.kelas!='-' else 'Novel / Umum' }}</span></div>{% endfor %}</div>
+<p style="margin-top:18px"><a class="btn" href="{{ url_for('buku_tambah') }}">+ Buku baru</a> <a class="btn sec" href="{{ url_for('pinjam') }}">Peminjaman</a> <a class="btn sec" href="{{ url_for('kembali') }}">Pengembalian</a></p>
+{% endblock %}

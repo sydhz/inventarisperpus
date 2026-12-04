@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% from "macros.html" import csrf, pager with context %}{% block body %}<h1>Data Peminjam (Siswa &amp; Guru)</h1>
+<form class="card" method="post">{{ csrf() }}<div class="row">
+<div><label>NIS / NIP *</label><input name="nomor_id" required></div><div><label>Nama *</label><input name="nama" required></div>
+<div><label>Tipe</label><select name="tipe" id="tipe"><option value="siswa">Siswa</option><option value="guru">Guru</option></select></div>
+<div><label>Rombel (7A–9G)</label><select name="rombel" id="rombel"><option value="">–</option>{% for r in rombels %}<option>{{ r }}</option>{% endfor %}</select></div>
+<div><button class="btn">Tambah</button></div></div></form>
+<form class="bar" method="get"><div><label>Cari</label><input name="q" value="{{ f.q }}" placeholder="nama / NIS"></div>
+<div><label>Rombel</label><select name="rombel"><option value="">Semua</option>{% for r in rombels %}<option {{ 'selected' if f.rombel==r }}>{{ r }}</option>{% endfor %}</select></div>
+<div><label>Tipe</label><select name="tipe"><option value="">Semua</option><option value="siswa" {{ 'selected' if f.tipe=='siswa' }}>Siswa</option><option value="guru" {{ 'selected' if f.tipe=='guru' }}>Guru</option></select></div>
+<div class="fit"><button class="btn">Filter</button></div></form>
+{% if rows %}<div class="tw"><table><tr><th>NIS/NIP</th><th>Nama</th><th>Tipe</th><th>Rombel</th><th class="n">Dipinjam</th><th>Status</th><th></th></tr>
+{% for p in rows %}<tr><td>{{ p.nomor_id }}</td><td>{{ p.nama }}</td><td>{{ p.tipe|capitalize }}</td><td>{{ p.rombel or '-' }}</td><td class="n">{{ p.aktif }}</td>
+<td>{% if p.hilang %}<span class="tag bad">Diblokir – buku hilang</span>{% else %}<span class="tag ok">Aktif</span>{% endif %}</td>
+<td><a class="btn sm sec" href="{{ url_for('peminjam_detail', pid=p.id) }}">Detail</a>
+<form class="inline" method="post" action="{{ url_for('peminjam_hapus', pid=p.id) }}" onsubmit="return confirm('Hapus?')">{{ csrf() }}<button class="btn sm red">Hapus</button></form></td></tr>{% endfor %}</table></div>
+{{ pager(page, pages, total) }}{% else %}<div class="card empty">Belum ada peminjam.</div>{% endif %}{% endblock %}

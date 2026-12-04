@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% from "macros.html" import csrf with context %}{% block body %}<h1>Pengembalian Buku</h1>
+<form class="card" method="post" id="fk" data-noenter>{{ csrf() }}
+<div class="row"><div><label>Peminjam</label><input name="peminjam" list="dl" autocomplete="off" required value="{{ tukar.peminjam if tukar else '' }}"><datalist id="dl">{% for o in opsi %}<option value="{{ o }}">{% endfor %}</datalist></div>
+<div><label>Kode buku yang dikembalikan</label><input name="kode" id="kode" data-scan required placeholder="scan / ketik" value="{{ tukar.kode if tukar else '' }}"></div>
+<div><label>Tanggal kembali</label><input type="date" name="tgl" id="tgl" value="{{ tukar.tgl if tukar else today }}"></div><div><button class="btn">Proses</button></div></div>
+<div class="preview" id="pv"></div></form>
+{% if tukar %}<div class="card" style="border-color:#e0b34a;background:#fffaf0"><b>Toleransi penukaran kode</b>
+<p>{{ tukar.kode }} saat ini tercatat atas nama <b>{{ tukar.lain }}</b>, sedangkan peminjam memegang <b>{{ tukar.milik }}</b> (mapel &amp; kelas sama). Jika memang kedua siswa saling bertukar buku, catat penukaran agar data sesuai.</p>
+<form method="post" action="{{ url_for('kembali_tukar') }}">{{ csrf() }}<input type="hidden" name="peminjam" value="{{ tukar.peminjam }}"><input type="hidden" name="kode" value="{{ tukar.kode }}"><input type="hidden" name="tgl" value="{{ tukar.tgl }}"><button class="btn amber">Catat penukaran &amp; kembalikan</button></form></div>{% endif %}
+<h2>Pinjaman aktif</h2>{% include "_aktif.html" %}{% endblock %}
+{% block script %}<script>
+const kode=document.getElementById('kode'),tgl=document.getElementById('tgl'),pv=document.getElementById('pv');
+const go=debounce(async()=>{
+  if(!kode.value.trim()){pv.style.display='none';return}
+  const r=await (await fetch('{{ url_for("api_pratinjau") }}?kode='+encodeURIComponent(kode.value)+'&tgl='+tgl.value)).json();
+  pv.style.display='block';
+  if(!r.ok){pv.innerHTML=esc(r.pesan);return}
+  pv.innerHTML='<b>'+esc(r.kode)+'</b> – '+esc(r.judul)+' · dipinjam <b>'+esc(r.peminjam)+'</b>'+
+    (r.jatuh_tempo?'<br>Jatuh tempo '+esc(r.jatuh_tempo)+' · terlambat <b>'+r.telat+' hari</b> · denda <b>'+esc(r.denda_fmt)+'</b>':'<br>Buku paket – tanpa denda keterlambatan.');
+},250);
+kode.addEventListener('input',go);tgl.addEventListener('change',go);
+</script>{% endblock %}

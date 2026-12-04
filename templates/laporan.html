@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block body %}
+<h1>Laporan Semester {{ sem }} {{ ta }}</h1>
+<form class="bar noprint" method="get"><div><label>Semester</label><select name="sem" onchange="this.form.submit()">{% for t,s in opts %}<option value="{{ t }}|{{ s }}" {{ 'selected' if sel==t~'|'~s }}>{{ s }} {{ t }}</option>{% endfor %}</select></div>
+<div class="fit"><a class="btn sec" href="{{ url_for('laporan_csv', sem=sel, jenis='inventaris') }}">CSV Inventaris</a> <a class="btn sec" href="{{ url_for('laporan_csv', sem=sel, jenis='peminjaman') }}">CSV Peminjaman</a> <button type="button" class="btn" onclick="print()">Cetak</button></div></form>
+<p class="hint">Periode {{ tgl_id(awal.isoformat()) }} s.d. {{ tgl_id(akhir.isoformat()) }}</p>
+<h2>A. Rekapitulasi Inventaris</h2>
+{% if inv %}<div class="tw"><table><tr><th>Kode</th><th>Mapel</th><th>Kelas</th><th>Kategori</th><th class="n">Total</th><th class="n">Layak</th><th class="n">Rusak</th><th class="n">Usulan hapus</th><th class="n">Hilang</th><th class="n">Baru semester ini</th></tr>
+{% for r in inv %}<tr><td>{{ r.kode }}</td><td>{{ r.nama }}</td><td>{{ r.kelas or '-' }}</td><td>{{ r.kategori }}</td><td class="n">{{ r.total }}</td><td class="n">{{ r.layak }}</td><td class="n">{{ r.rusak }}</td><td class="n">{{ r.usulan }}</td><td class="n">{{ r.hilang }}</td><td class="n">{{ r.baru }}</td></tr>{% endfor %}
+<tr><th colspan="4">Jumlah</th><th class="n">{{ inv|sum(attribute='total') }}</th><th class="n">{{ inv|sum(attribute='layak') }}</th><th class="n">{{ inv|sum(attribute='rusak') }}</th><th class="n">{{ inv|sum(attribute='usulan') }}</th><th class="n">{{ inv|sum(attribute='hilang') }}</th><th class="n">{{ inv|sum(attribute='baru') }}</th></tr></table></div>
+{% else %}<div class="card empty">Tidak ada data inventaris.</div>{% endif %}
+<h2>B. Ringkasan Peminjaman</h2>
+<div class="tw"><table><tr><th>Jenis</th><th class="n">Transaksi</th><th class="n">Dikembalikan</th><th class="n">Masih dipinjam</th><th class="n">Hilang/diganti</th><th class="n">Denda</th></tr>
+{% for r in ringkas %}<tr><td>{{ r.jenis }}</td><td class="n">{{ r.n }}</td><td class="n">{{ r.kembali }}</td><td class="n">{{ r.aktif }}</td><td class="n">{{ r.hilang }}</td><td class="n">{{ rupiah(r.denda) }}</td></tr>
+{% else %}<tr><td colspan="6" class="empty">Tidak ada transaksi.</td></tr>{% endfor %}
+{% if ringkas %}<tr><th colspan="5">Total denda</th><th class="n">{{ rupiah(tot_denda) }}</th></tr>{% endif %}</table></div>
+<h2>C. Rincian Transaksi</h2>
+{% if trx %}<div class="tw"><table><tr><th>Pinjam</th><th>Kode</th><th>Judul</th><th>Peminjam</th><th>Jenis</th><th>Kembali</th><th>Status</th><th class="n">Denda</th></tr>
+{% for r in trx %}<tr><td>{{ tgl_id(r.tgl_pinjam) }}</td><td>{{ r.kode }}</td><td>{{ r.judul }}</td><td>{{ r.nama }} ({{ r.rombel or 'Guru' }})</td><td>{{ r.jenis }}</td><td>{{ tgl_id(r.tgl_kembali) if r.tgl_kembali else '-' }}</td><td>{{ r.status }}</td><td class="n">{{ rupiah(r.denda) }}</td></tr>{% endfor %}</table></div>{% endif %}{% endblock %}

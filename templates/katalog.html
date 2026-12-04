@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block title %}Katalog Buku{% endblock %}{% block body %}<h1>Katalog &amp; Ketersediaan Buku</h1>
+<div class="bar"><div><label>Cari judul / mapel</label><input id="q" placeholder="mis. Matematika" autofocus></div>
+<div><label>Kelas</label><select id="kelas"><option value="">Semua</option><option>7</option><option>8</option><option>9</option></select></div>
+<div><label>Kategori</label><select id="kategori"><option value="">Semua</option>{% for k in KATEGORI %}<option>{{ k }}</option>{% endfor %}</select></div>
+<div><label>Mapel</label><select id="mapel"><option value="">Semua</option>{% for m in mapel %}<option value="{{ m.kode }}">{{ m.nama }}</option>{% endfor %}</select></div></div>
+<div id="out"></div>{% endblock %}
+{% block script %}<script>
+const ids=['q','kelas','kategori','mapel'];
+const run=debounce(async()=>{
+  const p=new URLSearchParams();ids.forEach(i=>{const v=document.getElementById(i).value.trim();if(v)p.set(i,v)});
+  const d=await (await fetch('{{ url_for("api_katalog") }}?'+p)).json();
+  document.getElementById('out').innerHTML=d.length?'<div class="tw"><table><tr><th>Judul</th><th>Mapel</th><th>Kelas</th><th>Kategori</th><th class="n">Total</th><th class="n">Tersedia</th><th>Status</th></tr>'+
+  d.map(b=>'<tr><td>'+esc(b.judul)+'</td><td>'+esc(b.mapel)+'</td><td>'+(b.kelas||'-')+'</td><td>'+esc(b.kategori)+'</td><td class="n">'+b.total+'</td><td class="n">'+b.tersedia+'</td><td>'+
+   (b.tersedia>0?'<span class="tag ok">Tersedia</span>':'<span class="tag bad">Habis dipinjam</span>')+'</td></tr>').join('')+'</table></div>':'<div class="card empty">Buku tidak ditemukan.</div>';
+},150);
+ids.forEach(i=>document.getElementById(i).addEventListener('input',run));run();
+</script>{% endblock %}

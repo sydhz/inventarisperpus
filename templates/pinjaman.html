@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% from "macros.html" import csrf, pager, status_tag with context %}{% block body %}<h1>Riwayat Peminjaman</h1>
+<form class="bar" method="get"><div><label>Cari</label><input name="q" value="{{ f.q }}" placeholder="peminjam / kode / judul"></div>
+<div><label>Status</label><select name="status"><option value="">Semua</option>{% for s in ['Dipinjam','Dikembalikan','Hilang','Diganti'] %}<option {{ 'selected' if f.status==s }}>{{ s }}</option>{% endfor %}</select></div>
+<div><label>Jenis</label><select name="jenis"><option value="">Semua</option>{% for k in KATEGORI %}<option {{ 'selected' if f.jenis==k }}>{{ k }}</option>{% endfor %}</select></div>
+<div class="fit"><label><input type="checkbox" name="telat" value="1" style="width:auto" {{ 'checked' if f.telat }}> Hanya terlambat</label></div>
+<div class="fit"><button class="btn">Filter</button></div></form>
+{% if rows %}<div class="tw"><table><tr><th>Pinjam</th><th>Kode</th><th>Judul</th><th>Peminjam</th><th>Jenis</th><th>Jatuh tempo</th><th>Kembali</th><th>Status</th><th class="n">Denda</th><th></th></tr>
+{% for r in rows %}<tr><td>{{ tgl_id(r.tgl_pinjam) }}</td><td>{{ r.kode }}</td><td>{{ r.judul }}</td><td>{{ r.nama }} ({{ r.rombel or 'Guru' }})</td><td>{{ r.jenis }}</td>
+<td>{{ tgl_id(r.jatuh_tempo) if r.jatuh_tempo else '-' }}</td><td>{{ tgl_id(r.tgl_kembali) if r.tgl_kembali else '-' }}</td><td>{{ status_tag(r.status) }}</td><td class="n">{{ rupiah(r.denda) }}</td>
+<td>{% if r.status=='Dipinjam' %}<form class="inline" method="post" action="{{ url_for('pinjaman_hilang', pid=r.id) }}" onsubmit="return confirm('Tandai buku hilang?')">{{ csrf() }}<button class="btn sm amber">Hilang</button></form>
+{% elif r.status=='Hilang' %}<form class="inline" method="post" action="{{ url_for('pinjaman_diganti', pid=r.id) }}">{{ csrf() }}<button class="btn sm">Sudah diganti</button></form>{% endif %}</td></tr>{% endfor %}</table></div>
+{{ pager(page, pages, total) }}{% else %}<div class="card empty">Tidak ada data.</div>{% endif %}{% endblock %}

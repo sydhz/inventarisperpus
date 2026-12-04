@@ -1,0 +1,4 @@
+{% if aktif %}<div class="tw"><table><tr><th>Kode</th><th>Judul</th><th>Peminjam</th><th>Jenis</th><th>Pinjam</th><th>Jatuh tempo</th></tr>
+{% for r in aktif %}<tr><td><b>{{ r.kode }}</b></td><td>{{ r.judul }}</td><td>{{ r.nama }} ({{ r.rombel or 'Guru' }})</td><td>{{ r.jenis }}</td><td>{{ tgl_id(r.tgl_pinjam) }}</td>
+<td>{% if r.jatuh_tempo %}{{ tgl_id(r.jatuh_tempo) }}{% if r.jatuh_tempo < today %} <span class="tag bad">terlambat</span>{% endif %}{% else %}-{% endif %}</td></tr>{% endfor %}</table></div>
+{% else %}<div class="card empty">Tidak ada pinjaman aktif.</div>{% endif %}

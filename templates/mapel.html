@@ -1,0 +1,3 @@
+{% extends "base.html" %}{% from "macros.html" import csrf with context %}{% block body %}<h1>Mata Pelajaran &amp; Kode</h1>
+<form class="card row" method="post">{{ csrf() }}<div><label>Kode (1–5 huruf)</label><input name="kode" maxlength="5" required></div><div><label>Nama mapel</label><input name="nama" required></div><div><button class="btn">Tambah</button></div></form>
+<div class="tw"><table><tr><th>Kode</th><th>Nama</th><th class="n">Eksemplar</th></tr>{% for m in rows %}<tr><td><b>{{ m.kode }}</b></td><td>{{ m.nama }}</td><td class="n">{{ m.n }}</td></tr>{% endfor %}</table></div>{% endblock %}

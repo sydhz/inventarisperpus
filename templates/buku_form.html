@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% from "macros.html" import csrf with context %}{% block body %}
+<h1>{{ 'Ubah Buku ' ~ b.kode if edit else 'Tambah Buku Baru' }}</h1>
+<form class="card" method="post">{{ csrf() }}
+<div class="row"><div style="grid-column:span 2"><label>Judul buku *</label><input name="judul" value="{{ b.judul or '' }}" required></div>
+<div><label>Kategori *</label><select name="kategori" id="kat">{% for k in KATEGORI %}<option {{ 'selected' if b.kategori==k }}>{{ k }}</option>{% endfor %}</select></div></div>
+<div class="row">
+<div><label>Mata pelajaran (kode mapel) *</label><select name="kode_mapel" {{ 'disabled' if edit }}>{% for m in mapel %}<option value="{{ m.kode }}" {{ 'selected' if (b.kode_mapel==m.kode) }}>{{ m.kode }} – {{ m.nama }}</option>{% endfor %}</select></div>
+<div><label>Tingkat kelas <span id="kreq">*</span></label><select name="kelas"><option value="">– (novel/umum)</option>{% for k in (7,8,9) %}<option {{ 'selected' if b.kelas|string==k|string }}>{{ k }}</option>{% endfor %}</select></div>
+<div><label>Sumber dana</label><input name="sumber" value="{{ b.sumber or 'Dana BOS' }}"></div></div>
+<div class="row">
+<div><label>Tahun masuk</label><input type="number" name="tahun" value="{{ b.tahun or '' }}" min="1990" max="2100"></div>
+<div><label>Bulan masuk</label><select name="bulan">{% for i in range(1,13) %}<option value="{{ i }}" {{ 'selected' if b.bulan|string==i|string }}>{{ BULAN[i] }}</option>{% endfor %}</select></div>
+{% if not edit %}<div><label>Jumlah eksemplar *</label><input type="number" name="jumlah" value="{{ b.jumlah or 1 }}" min="1" max="500"></div>
+<div><label>Nomor induk awal</label><input type="number" name="no_awal" value="{{ b.no_awal or '' }}" min="1" placeholder="otomatis"><div class="hint">Kosong = lanjut nomor terakhir mapel. Kode jadi <b>KodeMapel.NomorInduk</b>, mis. B.1</div></div>{% endif %}</div>
+<div class="row"><div><label>Kondisi</label><select name="kondisi">{% for k in KONDISI %}<option {{ 'selected' if b.kondisi==k }}>{{ k }}</option>{% endfor %}</select></div>
+<div><label>Lokasi</label><input name="lokasi" value="{{ b.lokasi or 'Rak Perpustakaan' }}"></div>
+<div><label>Catatan</label><input name="catatan" value="{{ b.catatan or '' }}"></div></div>
+<button class="btn">Simpan</button> <a class="btn sec" href="{{ url_for('buku_list') }}">Batal</a></form>
+{% endblock %}
