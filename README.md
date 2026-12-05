@@ -8,7 +8,6 @@ pip install -r requirements.txt
 python app.py --demo      # --demo opsional: isi data contoh
 # buka http://localhost:5000
 ```
-
 # cloudflared tunnel --url http://127.0.0.1:5000
 
 Akun awal: `admin / admin123` (pustakawan & kepala perpus) dan `siswa / siswa123` (hanya katalog).

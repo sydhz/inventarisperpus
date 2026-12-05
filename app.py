@@ -1,6 +1,6 @@
 """
 Sistem Inventaris Perpustakaan Sekolah (SMP kelas 7-9)
-Flask + SQLite. Memenuhi REQ-01..08, FR-01..06, NFR-01..02.
+Flask + SQLite. Memenuhi REQ-01..08, FR-01..06, NFR-01..02 & ERD SIBS2C-11.
 
 Jalankan:  python app.py            (http://localhost:5000)
 Data demo: python app.py --demo
@@ -71,9 +71,49 @@ def q(sql, args=(), one=False):
     return (rows[0] if rows else None) if one else rows
 
 
+def _ensure_rombel(db, rombel_kode, d=None):
+    rombel_kode = (rombel_kode or "").strip().upper()
+    if not ROMBEL_RE.match(rombel_kode):
+        return None
+    row = db.execute("SELECT id_rombel FROM rombel WHERE nama_rombel=?", (rombel_kode,)).fetchone()
+    if row:
+        return row[0]
+    ta, _ = semester_of(d or today())
+    kelas = int(rombel_kode[0])
+    cur = db.execute(
+        "INSERT INTO rombel(tahun_ajaran, tingkat_kelas, nama_rombel) VALUES (?,?,?)",
+        (ta, kelas, rombel_kode)
+    )
+    return cur.lastrowid
+
+
+def sinkron_stok_buku(db, id_buku):
+    """Sinkronkan stok_total dan stok_teredia pada tabel buku dari eksemplar_buku + detail_peminjaman."""
+    total = db.execute(
+        "SELECT COUNT(*) FROM eksemplar_buku WHERE id_buku=? AND kondisi_buku != 'Usulan Penghapusan'",
+        (id_buku,)
+    ).fetchone()[0]
+    tersedia = db.execute(
+        """SELECT COUNT(*) FROM eksemplar_buku e
+           WHERE e.id_buku=?
+             AND e.kondisi_buku = 'Layak'
+             AND e.status_sirkulasi = 'Tersedia'
+             AND NOT EXISTS (
+                 SELECT 1 FROM detail_peminjaman dp
+                 WHERE dp.id_eksemplar = e.id_eksemplar AND dp.status_kembali = 'Dipinjam'
+             )""",
+        (id_buku,)
+    ).fetchone()[0]
+    db.execute(
+        "UPDATE buku SET stok_total=?, stok_teredia=? WHERE id_buku=?",
+        (total, tersedia, id_buku)
+    )
+
+
 def init_db():
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     db = sqlite3.connect(DB_PATH)
+    db.execute("PRAGMA foreign_keys = ON")
     with open(os.path.join(BASE, "schema.sql"), encoding="utf-8") as f:
         db.executescript(f.read())
     if not db.execute("SELECT 1 FROM mapel LIMIT 1").fetchone():
@@ -84,10 +124,14 @@ def init_db():
             ("U", "Buku Umum"),
         ])
     if not db.execute("SELECT 1 FROM users LIMIT 1").fetchone():
-        db.execute("INSERT INTO users(username,nama,password_hash,role) VALUES (?,?,?,?)",
-                   ("admin", "Pustakawan", generate_password_hash("admin123"), "admin"))
-        db.execute("INSERT INTO users(username,nama,password_hash,role) VALUES (?,?,?,?)",
-                   ("siswa", "Akun Siswa", generate_password_hash("siswa123"), "siswa"))
+        db.execute(
+            "INSERT INTO users(nama_lengkap,username,password,role) VALUES (?,?,?,?)",
+            ("Pustakawan", "admin", generate_password_hash("admin123"), "admin")
+        )
+        db.execute(
+            "INSERT INTO users(nama_lengkap,username,password,role) VALUES (?,?,?,?)",
+            ("Akun Siswa", "siswa", generate_password_hash("siswa123"), "siswa")
+        )
     db.commit()
     db.close()
 
@@ -97,7 +141,7 @@ def current_user():
     if "uid" not in session:
         return None
     if "user" not in g:
-        g.user = q("SELECT * FROM users WHERE id=?", (session["uid"],), one=True)
+        g.user = q("SELECT * FROM users WHERE id_user=?", (session["uid"],), one=True)
     return g.user
 
 
@@ -192,7 +236,7 @@ def semester_range(ta, sem):
 
 def semester_options():
     years = {today().year}
-    for r in q("SELECT MIN(tgl_pinjam) a, MAX(tgl_pinjam) b FROM pinjaman"):
+    for r in q("SELECT MIN(tanggal_peminjaman) a, MAX(tanggal_peminjaman) b FROM peminjaman"):
         for v in (r["a"], r["b"]):
             d = parse_date(v)
             if d:
@@ -216,7 +260,8 @@ def paginate(total):
 
 
 def label_peminjam(p):
-    return f"{p['nomor_id']} · {p['nama']} ({p['rombel'] or 'Guru'})"
+    rombel_label = p["nama_rombel"] or "Guru"
+    return f"{p['nomor_id']} · {p['nama_anggota']} ({rombel_label})"
 
 
 def cari_peminjam(teks):
@@ -224,17 +269,29 @@ def cari_peminjam(teks):
     if not teks:
         return None
     nomor = teks.split(" · ")[0].strip()
-    p = q("SELECT * FROM peminjam WHERE nomor_id=?", (nomor,), one=True)
+    p = q("""SELECT a.*, r.nama_rombel, r.tingkat_kelas AS kelas,
+                a.nama_anggota AS nama, a.jenis_anggota AS tipe
+             FROM anggota a
+             LEFT JOIN rombel r ON r.id_rombel = a.id_rombel
+             WHERE a.nomor_id=?""", (nomor,), one=True)
     if p:
         return p
-    rows = q("SELECT * FROM peminjam WHERE lower(nama)=lower(?)", (teks,))
+    rows = q("""SELECT a.*, r.nama_rombel, r.tingkat_kelas AS kelas,
+                   a.nama_anggota AS nama, a.jenis_anggota AS tipe
+                FROM anggota a
+                LEFT JOIN rombel r ON r.id_rombel = a.id_rombel
+                WHERE lower(a.nama_anggota)=lower(?)""", (teks,))
     return rows[0] if len(rows) == 1 else None
 
 
-def tanggungan_hilang(peminjam_id):
-    """FR-03: siswa diblokir selama ada buku berstatus 'Hilang' (belum 'Diganti')."""
-    return q("""SELECT p.*, b.kode, b.judul FROM pinjaman p JOIN buku b ON b.id=p.buku_id
-                WHERE p.peminjam_id=? AND p.status='Hilang'""", (peminjam_id,))
+def tanggungan_hilang(anggota_id):
+    """FR-03: anggota diblokir selama ada eksemplar berstatus 'Hilang' (belum 'Diganti')."""
+    return q("""SELECT dp.*, p.id_peminjaman, p.id_anggota, e.kode_eksemplar AS kode, b.judul_buku AS judul
+                FROM detail_peminjaman dp
+                JOIN peminjaman p ON p.id_peminjaman = dp.id_peminjaman
+                JOIN eksemplar_buku e ON e.id_eksemplar = dp.id_eksemplar
+                JOIN buku b ON b.id_buku = e.id_buku
+                WHERE p.id_anggota=? AND dp.status_kembali='Hilang'""", (anggota_id,))
 
 
 def hitung_denda(jatuh_tempo, tgl_kembali):
@@ -246,13 +303,23 @@ def hitung_denda(jatuh_tempo, tgl_kembali):
 
 
 def buku_by_kode(kode):
-    return q("SELECT * FROM buku WHERE upper(kode)=upper(?)", ((kode or "").strip(),), one=True)
+    """Mengambil detail eksemplar beserta info induk bukunya berdasarkan kode_eksemplar."""
+    return q("""SELECT e.*, e.kode_eksemplar AS kode, e.kondisi_buku AS kondisi,
+                   b.judul_buku AS judul, b.kode_mapel, b.kategori, b.tingkat_kelas AS kelas
+                FROM eksemplar_buku e
+                JOIN buku b ON b.id_buku = e.id_buku
+                WHERE upper(e.kode_eksemplar)=upper(?)""", ((kode or "").strip(),), one=True)
 
 
-def pinjaman_aktif(buku_id):
-    return q("""SELECT p.*, m.nama, m.nomor_id, m.rombel FROM pinjaman p
-                JOIN peminjam m ON m.id=p.peminjam_id
-                WHERE p.buku_id=? AND p.status='Dipinjam'""", (buku_id,), one=True)
+def pinjaman_aktif(id_eksemplar):
+    return q("""SELECT dp.*, p.id_peminjaman, p.id_anggota, p.jenis_peminjaman AS jenis,
+                   p.tanggal_peminjaman AS tgl_pinjam, p.tanggal_jatuh_tempo AS jatuh_tempo,
+                   a.nama_anggota AS nama, a.nomor_id, r.nama_rombel AS rombel
+                FROM detail_peminjaman dp
+                JOIN peminjaman p ON p.id_peminjaman = dp.id_peminjaman
+                JOIN anggota a ON a.id_anggota = p.id_anggota
+                LEFT JOIN rombel r ON r.id_rombel = a.id_rombel
+                WHERE dp.id_eksemplar=? AND dp.status_kembali='Dipinjam'""", (id_eksemplar,), one=True)
 
 
 @app.context_processor
@@ -268,9 +335,9 @@ def login():
     if request.method == "POST":
         u = q("SELECT * FROM users WHERE username=?",
               (request.form.get("username", "").strip(),), one=True)
-        if u and check_password_hash(u["password_hash"], request.form.get("password", "")):
+        if u and check_password_hash(u["password"], request.form.get("password", "")):
             session.clear()
-            session["uid"] = u["id"]
+            session["uid"] = u["id_user"]
             nxt = request.args.get("next", "")
             if u["role"] == "siswa":
                 return redirect(url_for("katalog"))
@@ -296,18 +363,31 @@ def index():
 @admin_required
 def dashboard():
     s = q("""SELECT COUNT(*) total,
-             SUM(kondisi='Layak') layak, SUM(kondisi='Rusak') rusak,
-             SUM(kondisi='Usulan Penghapusan') usulan, SUM(kondisi='Hilang') hilang
-             FROM buku""", one=True)
-    dipinjam = q("SELECT COUNT(*) c FROM pinjaman WHERE status='Dipinjam'", one=True)["c"]
-    diblokir = q("SELECT COUNT(DISTINCT peminjam_id) c FROM pinjaman WHERE status='Hilang'", one=True)["c"]
-    telat = q("""SELECT p.*, b.kode, b.judul, m.nama, m.rombel FROM pinjaman p
-                 JOIN buku b ON b.id=p.buku_id JOIN peminjam m ON m.id=p.peminjam_id
-                 WHERE p.status='Dipinjam' AND p.jatuh_tempo IS NOT NULL AND p.jatuh_tempo < ?
-                 ORDER BY p.jatuh_tempo""", (today().isoformat(),))
+             SUM(kondisi_buku='Layak') layak, SUM(kondisi_buku='Rusak') rusak,
+             SUM(kondisi_buku='Usulan Penghapusan') usulan, SUM(kondisi_buku='Hilang') hilang
+             FROM eksemplar_buku""", one=True)
+    dipinjam = q("SELECT COUNT(*) c FROM detail_peminjaman WHERE status_kembali='Dipinjam'", one=True)["c"]
+    diblokir = q("""SELECT COUNT(DISTINCT p.id_anggota) c
+                    FROM detail_peminjaman dp
+                    JOIN peminjaman p ON p.id_peminjaman = dp.id_peminjaman
+                    WHERE dp.status_kembali='Hilang'""", one=True)["c"]
+    telat = q("""SELECT dp.*, p.tanggal_jatuh_tempo AS jatuh_tempo, e.kode_eksemplar AS kode,
+                    b.judul_buku AS judul, a.nama_anggota AS nama, r.nama_rombel AS rombel
+                 FROM detail_peminjaman dp
+                 JOIN peminjaman p ON p.id_peminjaman = dp.id_peminjaman
+                 JOIN eksemplar_buku e ON e.id_eksemplar = dp.id_eksemplar
+                 JOIN buku b ON b.id_buku = e.id_buku
+                 JOIN anggota a ON a.id_anggota = p.id_anggota
+                 LEFT JOIN rombel r ON r.id_rombel = a.id_rombel
+                 WHERE dp.status_kembali='Dipinjam'
+                   AND p.tanggal_jatuh_tempo IS NOT NULL
+                   AND p.tanggal_jatuh_tempo < ?
+                 ORDER BY p.tanggal_jatuh_tempo""", (today().isoformat(),))
     telat = [dict(r, hari=(today() - parse_date(r["jatuh_tempo"])).days) for r in telat]
-    per_kelas = q("""SELECT COALESCE(CAST(kelas AS TEXT),'-') kelas, COUNT(*) n FROM buku
-                     GROUP BY kelas ORDER BY kelas""")
+    per_kelas = q("""SELECT COALESCE(CAST(b.tingkat_kelas AS TEXT),'-') kelas, COUNT(*) n
+                     FROM eksemplar_buku e
+                     JOIN buku b ON b.id_buku = e.id_buku
+                     GROUP BY b.tingkat_kelas ORDER BY b.tingkat_kelas""")
     return render_template("dashboard.html", s=s, dipinjam=dipinjam, diblokir=diblokir,
                            telat=telat, per_kelas=per_kelas)
 
@@ -328,20 +408,20 @@ def mapel():
             get_db().commit()
             flash(f"Mapel {kode} – {nama} ditambahkan.", "ok")
         return redirect(url_for("mapel"))
-    rows = q("""SELECT m.*, (SELECT COUNT(*) FROM buku b WHERE b.kode_mapel=m.kode) n
+    rows = q("""SELECT m.*, (SELECT COUNT(*) FROM eksemplar_buku e JOIN buku b ON b.id_buku=e.id_buku WHERE b.kode_mapel=m.kode) n
                 FROM mapel m ORDER BY m.nama""")
     return render_template("mapel.html", rows=rows)
 
 
-# ------------------------------------------------------------------ Buku (REQ-01, FR-01)
+# ------------------------------------------------------------------ Buku & Eksemplar (REQ-01, FR-01)
 def filter_buku():
     where, args = ["1=1"], []
     qs = request.args.get("q", "").strip()
     if qs:
-        where.append("(b.judul LIKE ? OR b.kode LIKE ?)")
+        where.append("(b.judul_buku LIKE ? OR e.kode_eksemplar LIKE ?)")
         args += [f"%{qs}%", f"%{qs}%"]
-    for key, col in (("kelas", "b.kelas"), ("kategori", "b.kategori"),
-                     ("kondisi", "b.kondisi"), ("mapel", "b.kode_mapel")):
+    for key, col in (("kelas", "b.tingkat_kelas"), ("kategori", "b.kategori"),
+                     ("kondisi", "e.kondisi_buku"), ("mapel", "b.kode_mapel")):
         v = request.args.get(key, "").strip()
         if v:
             where.append(f"{col}=?")
@@ -353,12 +433,21 @@ def filter_buku():
 @admin_required
 def buku_list():
     where, args = filter_buku()
-    total = q(f"SELECT COUNT(*) c FROM buku b WHERE {where}", args, one=True)["c"]
+    base = """FROM eksemplar_buku e
+              JOIN buku b ON b.id_buku = e.id_buku
+              JOIN mapel m ON m.kode = b.kode_mapel"""
+    total = q(f"SELECT COUNT(*) c {base} WHERE {where}", args, one=True)["c"]
     page, pages, off = paginate(total)
-    rows = q(f"""SELECT b.*, m.nama mapel_nama,
-                 (SELECT COUNT(*) FROM pinjaman p WHERE p.buku_id=b.id AND p.status='Dipinjam') dipinjam
-                 FROM buku b JOIN mapel m ON m.kode=b.kode_mapel
-                 WHERE {where} ORDER BY b.kelas, b.kode_mapel, b.no_induk
+    rows = q(f"""SELECT e.id_eksemplar AS id, e.id_buku, e.kode_eksemplar AS kode, e.nomor_induk AS no_induk,
+                    e.kondisi_buku AS kondisi, e.status_sirkulasi, e.lokasi, e.catatan,
+                    b.judul_buku AS judul, b.tingkat_kelas AS kelas, b.kategori,
+                    b.sumber_dana AS sumber, b.jadwal_pengadaan, b.stok_total, b.stok_teredia,
+                    b.kode_mapel, m.nama mapel_nama,
+                    (SELECT COUNT(*) FROM detail_peminjaman dp
+                     WHERE dp.id_eksemplar=e.id_eksemplar AND dp.status_kembali='Dipinjam') dipinjam
+                 {base}
+                 WHERE {where}
+                 ORDER BY b.tingkat_kelas, b.kode_mapel, e.nomor_induk
                  LIMIT {PER_PAGE} OFFSET {off}""", args)
     return render_template("buku_list.html", rows=rows, total=total, page=page, pages=pages,
                            mapel=q("SELECT * FROM mapel ORDER BY nama"), f=request.args)
@@ -405,21 +494,51 @@ def buku_tambah():
         if err:
             flash(err, "error")
             return render_template("buku_form.html", mapel=mp, b=f, edit=False)
+
         db = get_db()
-        mulai = awal or (q("SELECT COALESCE(MAX(no_induk),0)+1 n FROM buku WHERE kode_mapel=?",
-                           (kode_mapel,), one=True)["n"])
+        mulai = awal or (
+            db.execute(
+                """SELECT COALESCE(MAX(e.nomor_induk),0)+1
+                   FROM eksemplar_buku e JOIN buku b ON b.id_buku=e.id_buku
+                   WHERE b.kode_mapel=?""",
+                (kode_mapel,)
+            ).fetchone()[0]
+        )
         kodes = [f"{kode_mapel}.{mulai + i}" for i in range(jumlah)]
-        dup = [k for k in kodes if q("SELECT 1 FROM buku WHERE kode=?", (k,), one=True)]
+        dup = [k for k in kodes if db.execute("SELECT 1 FROM eksemplar_buku WHERE kode_eksemplar=?", (k,)).fetchone()]
         if dup:
             flash(f"Kode induk sudah ada: {', '.join(dup[:5])}{'…' if len(dup) > 5 else ''}", "error")
             return render_template("buku_form.html", mapel=mp, b=f, edit=False)
+
+        sumber = f.get("sumber", "Dana BOS").strip() or "Dana BOS"
+        jadwal = f"{tahun}-{bulan:02d}" if (tahun and bulan) else (str(tahun) if tahun else None)
+        kelas_val = kelas if kelas else None
+
+        induk = db.execute(
+            """SELECT id_buku FROM buku
+               WHERE judul_buku=? AND kode_mapel=? AND kategori=? AND tingkat_kelas IS ?""",
+            (judul, kode_mapel, kategori, kelas_val)
+        ).fetchone()
+        if induk:
+            id_buku = induk[0]
+        else:
+            cur = db.execute(
+                """INSERT INTO buku(kode_mapel,judul_buku,kategori,tingkat_kelas,sumber_dana,jadwal_pengadaan)
+                   VALUES (?,?,?,?,?,?)""",
+                (kode_mapel, judul, kategori, kelas_val, sumber, jadwal)
+            )
+            id_buku = cur.lastrowid
+
+        sirkulasi = "Tersedia" if kondisi == "Layak" else "Tidak Tersedia"
+        lokasi_awal = f.get("lokasi", "").strip() or "Rak Perpustakaan"
+        catatan_awal = f.get("catatan", "").strip()
         for i in range(jumlah):
-            db.execute("""INSERT INTO buku(kode_mapel,no_induk,kode,judul,kelas,kategori,sumber,
-                          tahun,bulan,kondisi,lokasi,catatan)
-                          VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
-                       (kode_mapel, mulai + i, kodes[i], judul, kelas if kelas else None, kategori,
-                        f.get("sumber", "Dana BOS").strip() or "Dana BOS", tahun, bulan, kondisi,
-                        f.get("lokasi", "").strip() or "Rak Perpustakaan", f.get("catatan", "").strip()))
+            db.execute(
+                """INSERT INTO eksemplar_buku(id_buku,kode_eksemplar,nomor_induk,kondisi_buku,status_sirkulasi,lokasi,catatan)
+                   VALUES (?,?,?,?,?,?,?)""",
+                (id_buku, kodes[i], mulai + i, kondisi, sirkulasi, lokasi_awal, catatan_awal)
+            )
+        sinkron_stok_buku(db, id_buku)
         db.commit()
         flash(f"{jumlah} eksemplar disimpan dengan kode {kodes[0]}" +
               (f" s.d. {kodes[-1]}" if jumlah > 1 else "") + ".", "ok")
@@ -432,7 +551,14 @@ def buku_tambah():
 @app.route("/buku/<int:bid>/edit", methods=["GET", "POST"])
 @admin_required
 def buku_edit(bid):
-    b = q("SELECT * FROM buku WHERE id=?", (bid,), one=True) or abort(404)
+    row = q("""SELECT e.id_eksemplar AS id, e.id_buku, e.kode_eksemplar AS kode, e.nomor_induk AS no_induk,
+                    e.kondisi_buku AS kondisi, e.status_sirkulasi, e.lokasi, e.catatan,
+                    b.judul_buku AS judul, b.tingkat_kelas AS kelas, b.kategori,
+                    b.sumber_dana AS sumber, b.jadwal_pengadaan, b.kode_mapel
+                 FROM eksemplar_buku e
+                 JOIN buku b ON b.id_buku = e.id_buku
+                 WHERE e.id_eksemplar=?""", (bid,), one=True) or abort(404)
+    b = dict(row)
     if request.method == "POST":
         f = request.form
         kelas = _int(f.get("kelas"), 7, 9)
@@ -443,12 +569,24 @@ def buku_edit(bid):
         elif f.get("kategori") == "Paket" and not kelas:
             flash("Buku paket wajib memiliki tingkat kelas.", "error")
         else:
-            get_db().execute("""UPDATE buku SET judul=?, kelas=?, kategori=?, sumber=?, tahun=?, bulan=?,
-                                kondisi=?, lokasi=?, catatan=? WHERE id=?""",
-                             (f["judul"].strip(), kelas, f["kategori"], f.get("sumber", "").strip() or "Dana BOS",
-                              _int(f.get("tahun")), _int(f.get("bulan"), 1, 12), f["kondisi"],
-                              f.get("lokasi", "").strip(), f.get("catatan", "").strip(), bid))
-            get_db().commit()
+            db = get_db()
+            thn = _int(f.get("tahun"))
+            bln = _int(f.get("bulan"), 1, 12)
+            jadwal = f"{thn}-{bln:02d}" if (thn and bln) else (str(thn) if thn else b["jadwal_pengadaan"])
+            db.execute(
+                """UPDATE buku SET judul_buku=?, tingkat_kelas=?, kategori=?, sumber_dana=?, jadwal_pengadaan=?
+                   WHERE id_buku=?""",
+                (f["judul"].strip(), kelas, f["kategori"], f.get("sumber", "").strip() or "Dana BOS",
+                 jadwal, b["id_buku"])
+            )
+            sirkulasi = "Dipinjam" if pinjaman_aktif(bid) else ("Tersedia" if f["kondisi"] == "Layak" else "Tidak Tersedia")
+            db.execute(
+                """UPDATE eksemplar_buku SET kondisi_buku=?, status_sirkulasi=?, lokasi=?, catatan=?
+                   WHERE id_eksemplar=?""",
+                (f["kondisi"], sirkulasi, f.get("lokasi", "").strip(), f.get("catatan", "").strip(), bid)
+            )
+            sinkron_stok_buku(db, b["id_buku"])
+            db.commit()
             flash("Data buku diperbarui.", "ok")
             return redirect(url_for("buku_list", q=b["kode"]))
         b = dict(b, **f)
@@ -458,13 +596,17 @@ def buku_edit(bid):
 @app.route("/buku/<int:bid>/hapus", methods=["POST"])
 @admin_required
 def buku_hapus(bid):
-    b = q("SELECT * FROM buku WHERE id=?", (bid,), one=True) or abort(404)
-    if q("SELECT 1 FROM pinjaman WHERE buku_id=?", (bid,), one=True):
-        flash(f"{b['kode']} punya riwayat peminjaman; ubah kondisinya menjadi 'Usulan Penghapusan' sebagai gantinya.", "error")
+    row = q("""SELECT e.id_eksemplar, e.id_buku, e.kode_eksemplar AS kode
+                 FROM eksemplar_buku e WHERE e.id_eksemplar=?""", (bid,), one=True) or abort(404)
+    if q("SELECT 1 FROM detail_peminjaman WHERE id_eksemplar=?", (bid,), one=True):
+        flash(f"{row['kode']} punya riwayat peminjaman; ubah kondisinya menjadi 'Usulan Penghapusan' sebagai gantinya.", "error")
     else:
-        get_db().execute("DELETE FROM buku WHERE id=?", (bid,))
-        get_db().commit()
-        flash(f"Buku {b['kode']} dihapus.", "ok")
+        db = get_db()
+        db.execute("DELETE FROM penghapusan_buku WHERE id_eksemplar=?", (bid,))
+        db.execute("DELETE FROM eksemplar_buku WHERE id_eksemplar=?", (bid,))
+        sinkron_stok_buku(db, row["id_buku"])
+        db.commit()
+        flash(f"Buku {row['kode']} dihapus.", "ok")
     return redirect(request.referrer or url_for("buku_list"))
 
 
@@ -473,43 +615,79 @@ def buku_hapus(bid):
 @admin_required
 def kondisi():
     if request.method == "POST":
-        b = buku_by_kode(request.form.get("kode")) or None
+        b = buku_by_kode(request.form.get("kode"))
         baru = request.form.get("kondisi")
+        alasan = request.form.get("catatan", "").strip()
         if not b:
             flash("Kode buku tidak ditemukan.", "error")
         elif baru not in KONDISI:
             flash("Kondisi tidak valid.", "error")
-        elif pinjaman_aktif(b["id"]) and baru != "Hilang":
+        elif pinjaman_aktif(b["id_eksemplar"]) and baru != "Hilang":
             flash(f"{b['kode']} sedang dipinjam; kembalikan dulu sebelum mengubah kondisi.", "error")
         else:
+            db = get_db()
             lokasi = "Gudang Belakang" if baru == "Usulan Penghapusan" else b["lokasi"]
-            get_db().execute("UPDATE buku SET kondisi=?, lokasi=?, catatan=COALESCE(?,catatan) WHERE id=?",
-                             (baru, lokasi, request.form.get("catatan", "").strip() or None, b["id"]))
-            get_db().commit()
+            sirkulasi = "Dipinjam" if pinjaman_aktif(b["id_eksemplar"]) else (
+                "Hilang" if baru == "Hilang" else ("Tersedia" if baru == "Layak" else "Tidak Tersedia")
+            )
+            db.execute(
+                """UPDATE eksemplar_buku
+                   SET kondisi_buku=?, status_sirkulasi=?, lokasi=?, catatan=COALESCE(?, catatan)
+                   WHERE id_eksemplar=?""",
+                (baru, sirkulasi, lokasi, alasan or None, b["id_eksemplar"])
+            )
+            if baru == "Usulan Penghapusan":
+                u = current_user()
+                db.execute(
+                    """INSERT INTO penghapusan_buku(id_eksemplar, id_user, tanggal_usulan, alasan, status_persetujuan)
+                       VALUES (?,?,?,?,?)""",
+                    (b["id_eksemplar"], u["id_user"] if u else None, today().isoformat(),
+                     alasan or "Diubah ke Usulan Penghapusan", "Menunggu")
+                )
+            sinkron_stok_buku(db, b["id_buku"])
+            db.commit()
             flash(f"Kondisi {b['kode']} diubah menjadi '{baru}'."
                   + (" Buku dipindahkan ke daftar arsip penghapusan (Gudang Belakang)." if baru == "Usulan Penghapusan" else ""), "ok")
         return redirect(request.referrer or url_for("kondisi"))
     f = request.args.get("kondisi", "")
-    where, args = "b.kondisi != 'Layak'", []
+    where, args = "e.kondisi_buku != 'Layak'", []
     if f in KONDISI:
-        where, args = "b.kondisi=?", [f]
-    rows = q(f"""SELECT b.*, m.nama mapel_nama FROM buku b JOIN mapel m ON m.kode=b.kode_mapel
-                 WHERE {where} ORDER BY b.kondisi, b.kode_mapel, b.no_induk LIMIT 500""", args)
+        where, args = "e.kondisi_buku=?", [f]
+    rows = q(f"""SELECT e.id_eksemplar AS id, e.kode_eksemplar AS kode, e.nomor_induk AS no_induk,
+                    e.kondisi_buku AS kondisi, e.lokasi, e.catatan,
+                    b.judul_buku AS judul, b.tingkat_kelas AS kelas, b.kategori,
+                    b.kode_mapel, m.nama mapel_nama
+                 FROM eksemplar_buku e
+                 JOIN buku b ON b.id_buku = e.id_buku
+                 JOIN mapel m ON m.kode = b.kode_mapel
+                 WHERE {where}
+                 ORDER BY e.kondisi_buku, b.kode_mapel, e.nomor_induk LIMIT 500""", args)
     return render_template("kondisi.html", rows=rows, f=f)
 
 
 @app.route("/penghapusan")
 @admin_required
 def penghapusan():
-    rows = q("""SELECT b.*, m.nama mapel_nama FROM buku b JOIN mapel m ON m.kode=b.kode_mapel
-                WHERE b.kondisi='Usulan Penghapusan' ORDER BY b.kode_mapel, b.no_induk""")
+    rows = q("""SELECT e.id_eksemplar AS id, e.kode_eksemplar AS kode, e.nomor_induk AS no_induk,
+                    e.kondisi_buku AS kondisi, e.lokasi,
+                    COALESCE(ph.alasan, e.catatan) AS catatan,
+                    ph.tanggal_usulan, ph.status_persetujuan,
+                    b.judul_buku AS judul, b.tingkat_kelas AS kelas, b.kategori,
+                    b.kode_mapel, m.nama mapel_nama
+                 FROM eksemplar_buku e
+                 JOIN buku b ON b.id_buku = e.id_buku
+                 JOIN mapel m ON m.kode = b.kode_mapel
+                 LEFT JOIN penghapusan_buku ph ON ph.id_eksemplar = e.id_eksemplar
+                 WHERE e.kondisi_buku='Usulan Penghapusan'
+                 ORDER BY b.kode_mapel, e.nomor_induk""")
     return render_template("penghapusan.html", rows=rows)
 
 
-# ------------------------------------------------------------------ Peminjam (REQ-02)
+# ------------------------------------------------------------------ Anggota / Rombel (REQ-02)
 @app.route("/peminjam", methods=["GET", "POST"])
 @admin_required
 def peminjam():
+    db = get_db()
     if request.method == "POST":
         f = request.form
         nama, nomor = f.get("nama", "").strip(), f.get("nomor_id", "").strip()
@@ -521,35 +699,48 @@ def peminjam():
             err = "Tipe tidak valid."
         elif tipe == "siswa" and not ROMBEL_RE.match(rombel):
             err = "Rombel siswa harus 7A–9G."
-        elif q("SELECT 1 FROM peminjam WHERE nomor_id=?", (nomor,), one=True):
+        elif db.execute("SELECT 1 FROM anggota WHERE nomor_id=?", (nomor,)).fetchone():
             err = f"NIS/NIP {nomor} sudah terdaftar."
         if err:
             flash(err, "error")
         else:
-            get_db().execute("INSERT INTO peminjam(nomor_id,nama,tipe,rombel,kelas) VALUES (?,?,?,?,?)",
-                             (nomor, nama, tipe, rombel if tipe == "siswa" else None,
-                              int(rombel[0]) if tipe == "siswa" else None))
-            get_db().commit()
+            id_rombel = _ensure_rombel(db, rombel) if tipe == "siswa" else None
+            db.execute(
+                """INSERT INTO anggota(nomor_id, nama_anggota, jenis_anggota, status_anggota, id_rombel)
+                   VALUES (?,?,?,?,?)""",
+                (nomor, nama, tipe, "Aktif", id_rombel)
+            )
+            db.commit()
             flash(f"{nama} ditambahkan.", "ok")
         return redirect(url_for("peminjam"))
+
     where, args = ["1=1"], []
     s = request.args.get("q", "").strip()
     if s:
-        where.append("(m.nama LIKE ? OR m.nomor_id LIKE ?)")
+        where.append("(a.nama_anggota LIKE ? OR a.nomor_id LIKE ?)")
         args += [f"%{s}%"] * 2
     if request.args.get("rombel"):
-        where.append("m.rombel=?")
+        where.append("r.nama_rombel=?")
         args.append(request.args["rombel"])
     if request.args.get("tipe") in ("siswa", "guru"):
-        where.append("m.tipe=?")
+        where.append("a.jenis_anggota=?")
         args.append(request.args["tipe"])
     W = " AND ".join(where)
-    total = q(f"SELECT COUNT(*) c FROM peminjam m WHERE {W}", args, one=True)["c"]
+    base = "FROM anggota a LEFT JOIN rombel r ON r.id_rombel = a.id_rombel"
+    total = q(f"SELECT COUNT(*) c {base} WHERE {W}", args, one=True)["c"]
     page, pages, off = paginate(total)
-    rows = q(f"""SELECT m.*,
-        (SELECT COUNT(*) FROM pinjaman p WHERE p.peminjam_id=m.id AND p.status='Dipinjam') aktif,
-        (SELECT COUNT(*) FROM pinjaman p WHERE p.peminjam_id=m.id AND p.status='Hilang') hilang
-        FROM peminjam m WHERE {W} ORDER BY m.tipe DESC, m.rombel, m.nama LIMIT {PER_PAGE} OFFSET {off}""", args)
+    rows = q(f"""SELECT a.id_anggota AS id, a.nomor_id, a.nama_anggota AS nama,
+                    a.jenis_anggota AS tipe, a.status_anggota,
+                    r.nama_rombel AS rombel, r.tingkat_kelas AS kelas,
+        (SELECT COUNT(*) FROM detail_peminjaman dp
+         JOIN peminjaman p ON p.id_peminjaman = dp.id_peminjaman
+         WHERE p.id_anggota=a.id_anggota AND dp.status_kembali='Dipinjam') aktif,
+        (SELECT COUNT(*) FROM detail_peminjaman dp
+         JOIN peminjaman p ON p.id_peminjaman = dp.id_peminjaman
+         WHERE p.id_anggota=a.id_anggota AND dp.status_kembali='Hilang') hilang
+        {base} WHERE {W}
+        ORDER BY a.jenis_anggota DESC, r.nama_rombel, a.nama_anggota
+        LIMIT {PER_PAGE} OFFSET {off}""", args)
     rombels = [f"{k}{h}" for k in "789" for h in "ABCDEFG"]
     return render_template("peminjam.html", rows=rows, total=total, page=page, pages=pages,
                            rombels=rombels, f=request.args)
@@ -558,9 +749,22 @@ def peminjam():
 @app.route("/peminjam/<int:pid>")
 @admin_required
 def peminjam_detail(pid):
-    p = q("SELECT * FROM peminjam WHERE id=?", (pid,), one=True) or abort(404)
-    riwayat = q("""SELECT pj.*, b.kode, b.judul FROM pinjaman pj JOIN buku b ON b.id=pj.buku_id
-                   WHERE pj.peminjam_id=? ORDER BY pj.id DESC""", (pid,))
+    p = q("""SELECT a.id_anggota AS id, a.nomor_id, a.nama_anggota AS nama,
+                 a.jenis_anggota AS tipe, a.status_anggota,
+                 r.nama_rombel AS rombel, r.tingkat_kelas AS kelas
+              FROM anggota a
+              LEFT JOIN rombel r ON r.id_rombel = a.id_rombel
+              WHERE a.id_anggota=?""", (pid,), one=True) or abort(404)
+    riwayat = q("""SELECT dp.id_detail AS id, p.id_peminjaman, p.jenis_peminjaman AS jenis,
+                      p.tanggal_peminjaman AS tgl_pinjam, p.tanggal_jatuh_tempo AS jatuh_tempo,
+                      dp.tanggal_kembali AS tgl_kembali, dp.status_kembali AS status,
+                      dp.denda, dp.catatan, e.kode_eksemplar AS kode, b.judul_buku AS judul
+                   FROM detail_peminjaman dp
+                   JOIN peminjaman p ON p.id_peminjaman = dp.id_peminjaman
+                   JOIN eksemplar_buku e ON e.id_eksemplar = dp.id_eksemplar
+                   JOIN buku b ON b.id_buku = e.id_buku
+                   WHERE p.id_anggota=?
+                   ORDER BY dp.id_detail DESC""", (pid,))
     return render_template("peminjam_detail.html", p=p, riwayat=riwayat,
                            blokir=tanggungan_hilang(pid))
 
@@ -568,18 +772,23 @@ def peminjam_detail(pid):
 @app.route("/peminjam/<int:pid>/hapus", methods=["POST"])
 @admin_required
 def peminjam_hapus(pid):
-    if q("SELECT 1 FROM pinjaman WHERE peminjam_id=?", (pid,), one=True):
+    if q("SELECT 1 FROM peminjaman WHERE id_anggota=?", (pid,), one=True):
         flash("Peminjam memiliki riwayat transaksi dan tidak dapat dihapus.", "error")
     else:
-        get_db().execute("DELETE FROM peminjam WHERE id=?", (pid,))
-        get_db().commit()
+        db = get_db()
+        db.execute("DELETE FROM melakukan WHERE id_anggota=?", (pid,))
+        db.execute("DELETE FROM anggota WHERE id_anggota=?", (pid,))
+        db.commit()
         flash("Peminjam dihapus.", "ok")
     return redirect(url_for("peminjam"))
 
 
 # ------------------------------------------------------------------ Peminjaman (REQ-02/03/04, FR-02/03/04)
 def _opsi_peminjam():
-    return [label_peminjam(p) for p in q("SELECT * FROM peminjam ORDER BY rombel, nama")]
+    rows = q("""SELECT a.nomor_id, a.nama_anggota, r.nama_rombel
+              FROM anggota a LEFT JOIN rombel r ON r.id_rombel = a.id_rombel
+              ORDER BY r.nama_rombel, a.nama_anggota""")
+    return [label_peminjam(p) for p in rows]
 
 
 @app.route("/pinjam", methods=["GET", "POST"])
@@ -595,43 +804,105 @@ def pinjam():
         elif not b:
             err = "Kode buku tidak ditemukan."
         else:
-            blok = tanggungan_hilang(p["id"])
-            akt = pinjaman_aktif(b["id"])
+            blok = tanggungan_hilang(p["id_anggota"])
+            akt = pinjaman_aktif(b["id_eksemplar"])
             if blok:
                 err = (f"DITOLAK: {p['nama']} memiliki tanggungan buku hilang "
                        f"({', '.join(x['kode'] for x in blok)}). Peminjaman diblokir hingga status 'Sudah Diganti'.")
             elif b["kondisi"] != "Layak":
                 err = f"Buku {b['kode']} berkondisi '{b['kondisi']}' dan tidak dapat dipinjam."
-            elif akt:
-                err = f"Buku {b['kode']} sedang dipinjam oleh {akt['nama']}."
+            elif akt or b["status_sirkulasi"] == "Dipinjam":
+                nama_akt = akt["nama"] if akt else "peminjam lain"
+                err = f"Buku {b['kode']} sedang dipinjam oleh {nama_akt}."
             elif b["kategori"] == "Paket":
                 if p["tipe"] == "siswa" and b["kelas"] != p["kelas"]:
                     err = f"Buku paket kelas {b['kelas']} tidak untuk siswa kelas {p['kelas']} ({p['rombel']})."
-                elif p["tipe"] == "siswa" and q("""SELECT 1 FROM pinjaman pj JOIN buku x ON x.id=pj.buku_id
-                        WHERE pj.peminjam_id=? AND pj.status='Dipinjam' AND x.kategori='Paket'
-                        AND x.kode_mapel=?""", (p["id"], b["kode_mapel"]), one=True):
+                elif p["tipe"] == "siswa" and q("""SELECT 1 FROM detail_peminjaman dp
+                        JOIN peminjaman pj ON pj.id_peminjaman = dp.id_peminjaman
+                        JOIN eksemplar_buku e ON e.id_eksemplar = dp.id_eksemplar
+                        JOIN buku x ON x.id_buku = e.id_buku
+                        WHERE pj.id_anggota=? AND dp.status_kembali='Dipinjam'
+                          AND x.kategori='Paket' AND x.kode_mapel=?""", (p["id_anggota"], b["kode_mapel"]), one=True):
                     err = f"{p['nama']} sudah memegang buku paket mapel {b['kode_mapel']}."
         if err:
             flash(err, "error")
         else:
+            db = get_db()
             jt = None if b["kategori"] == "Paket" else (tgl + timedelta(days=LAMA_PINJAM_NOVEL)).isoformat()
-            get_db().execute("""INSERT INTO pinjaman(buku_id,peminjam_id,jenis,tgl_pinjam,jatuh_tempo)
-                                VALUES (?,?,?,?,?)""", (b["id"], p["id"], b["kategori"], tgl.isoformat(), jt))
-            get_db().commit()
+            ta, sem = semester_of(tgl)
+            u = current_user()
+            cur = db.execute(
+                """INSERT INTO peminjaman(id_anggota, id_user, jenis_peminjaman, tanggal_peminjaman,
+                                          tanggal_jatuh_tempo, semester_ajaran, status)
+                   VALUES (?,?,?,?,?,?,?)""",
+                (p["id_anggota"], u["id_user"] if u else None, b["kategori"],
+                 tgl.isoformat(), jt, f"{ta} {sem}", "Dipinjam")
+            )
+            id_pinjam = cur.lastrowid
+            db.execute(
+                "INSERT OR IGNORE INTO melakukan(id_anggota, id_peminjaman) VALUES (?,?)",
+                (p["id_anggota"], id_pinjam)
+            )
+            db.execute(
+                """INSERT INTO detail_peminjaman(id_peminjaman, id_eksemplar, status_kembali, denda)
+                   VALUES (?,?,?,0)""",
+                (id_pinjam, b["id_eksemplar"], "Dipinjam")
+            )
+            db.execute(
+                "UPDATE eksemplar_buku SET status_sirkulasi='Dipinjam' WHERE id_eksemplar=?",
+                (b["id_eksemplar"],)
+            )
+            sinkron_stok_buku(db, b["id_buku"])
+            db.commit()
             flash(f"{b['kode']} – {b['judul']} dipinjam {p['nama']}."
                   + (f" Jatuh tempo {tgl_id(jt)}." if jt else ""), "ok")
         return redirect(url_for("pinjam"))
-    aktif = q("""SELECT pj.*, b.kode, b.judul, m.nama, m.rombel, m.tipe FROM pinjaman pj
-                 JOIN buku b ON b.id=pj.buku_id JOIN peminjam m ON m.id=pj.peminjam_id
-                 WHERE pj.status='Dipinjam' ORDER BY pj.id DESC LIMIT 30""")
+
+    aktif = q("""SELECT dp.id_detail AS id, p.id_peminjaman, p.jenis_peminjaman AS jenis,
+                    p.tanggal_peminjaman AS tgl_pinjam, p.tanggal_jatuh_tempo AS jatuh_tempo,
+                    e.kode_eksemplar AS kode, b.judul_buku AS judul,
+                    a.nama_anggota AS nama, r.nama_rombel AS rombel, a.jenis_anggota AS tipe
+                 FROM detail_peminjaman dp
+                 JOIN peminjaman p ON p.id_peminjaman = dp.id_peminjaman
+                 JOIN eksemplar_buku e ON e.id_eksemplar = dp.id_eksemplar
+                 JOIN buku b ON b.id_buku = e.id_buku
+                 JOIN anggota a ON a.id_anggota = p.id_anggota
+                 LEFT JOIN rombel r ON r.id_rombel = a.id_rombel
+                 WHERE dp.status_kembali='Dipinjam'
+                 ORDER BY dp.id_detail DESC LIMIT 30""")
     return render_template("pinjam.html", opsi=_opsi_peminjam(), aktif=aktif)
 
 
 def _kembalikan(pj, tgl, catatan=None):
     telat, denda = hitung_denda(pj["jatuh_tempo"], tgl)
-    get_db().execute("""UPDATE pinjaman SET status='Dikembalikan', tgl_kembali=?, denda=?,
-                        catatan=COALESCE(?, catatan) WHERE id=?""", (tgl.isoformat(), denda, catatan, pj["id"]))
-    get_db().commit()
+    db = get_db()
+    db.execute(
+        """UPDATE detail_peminjaman
+           SET status_kembali='Dikembalikan', tanggal_kembali=?, denda=?, catatan=COALESCE(?, catatan)
+           WHERE id_detail=?""",
+        (tgl.isoformat(), denda, catatan, pj["id_detail"])
+    )
+    eksemplar = db.execute(
+        "SELECT id_buku, kondisi_buku FROM eksemplar_buku WHERE id_eksemplar=?",
+        (pj["id_eksemplar"],)
+    ).fetchone()
+    if eksemplar:
+        sirkulasi = "Tersedia" if eksemplar["kondisi_buku"] == "Layak" else "Tidak Tersedia"
+        db.execute(
+            "UPDATE eksemplar_buku SET status_sirkulasi=? WHERE id_eksemplar=?",
+            (sirkulasi, pj["id_eksemplar"])
+        )
+        sinkron_stok_buku(db, eksemplar["id_buku"])
+
+    sisa_aktif = db.execute(
+        "SELECT COUNT(*) FROM detail_peminjaman WHERE id_peminjaman=? AND status_kembali='Dipinjam'",
+        (pj["id_peminjaman"],)
+    ).fetchone()[0]
+    if sisa_aktif == 0:
+        db.execute("UPDATE peminjaman SET status='Selesai' WHERE id_peminjaman=?", (pj["id_peminjaman"],))
+    else:
+        db.execute("UPDATE peminjaman SET status='Sebagian Kembali' WHERE id_peminjaman=?", (pj["id_peminjaman"],))
+    db.commit()
     return telat, denda
 
 
@@ -646,8 +917,11 @@ def kembali():
         if not p or not b:
             flash("Error: " + ("peminjam tidak ditemukan." if not p else "kode buku tidak ditemukan."), "error")
             return redirect(url_for("kembali"))
-        pj = q("SELECT * FROM pinjaman WHERE buku_id=? AND peminjam_id=? AND status='Dipinjam'",
-               (b["id"], p["id"]), one=True)
+        pj = q("""SELECT dp.*, p.tanggal_jatuh_tempo AS jatuh_tempo
+                FROM detail_peminjaman dp
+                JOIN peminjaman p ON p.id_peminjaman = dp.id_peminjaman
+                WHERE dp.id_eksemplar=? AND p.id_anggota=? AND dp.status_kembali='Dipinjam'""",
+               (b["id_eksemplar"], p["id_anggota"]), one=True)
         if pj:
             telat, denda = _kembalikan(pj, tgl)
             msg = f"{b['kode']} dikembalikan oleh {p['nama']}."
@@ -655,15 +929,19 @@ def kembali():
                 msg += f" Terlambat {telat} hari, denda {rupiah(denda)}." if telat else " Tepat waktu, tanpa denda."
             flash(msg, "ok")
             return redirect(url_for("kembali"))
-        # FR-02: kode tidak sesuai data -> Error
-        lain = pinjaman_aktif(b["id"])
+
+        lain = pinjaman_aktif(b["id_eksemplar"])
         if lain:
             msg = (f"Error: kode {b['kode']} tercatat dipinjam oleh {lain['nama']} ({lain['rombel'] or 'Guru'}), "
                    f"bukan {p['nama']}. Data tidak sesuai, pengembalian tidak diproses.")
-            # REQ-03: toleransi penukaran antar-siswa (mapel & kelas sama)
-            milik = q("""SELECT pj.*, x.kode FROM pinjaman pj JOIN buku x ON x.id=pj.buku_id
-                         WHERE pj.peminjam_id=? AND pj.status='Dipinjam' AND x.kategori='Paket'
-                         AND x.kode_mapel=? AND x.kelas IS ?""", (p["id"], b["kode_mapel"], b["kelas"]), one=True)
+            milik = q("""SELECT dp.*, p.tanggal_jatuh_tempo AS jatuh_tempo, e.kode_eksemplar AS kode
+                         FROM detail_peminjaman dp
+                         JOIN peminjaman p ON p.id_peminjaman = dp.id_peminjaman
+                         JOIN eksemplar_buku e ON e.id_eksemplar = dp.id_eksemplar
+                         JOIN buku x ON x.id_buku = e.id_buku
+                         WHERE p.id_anggota=? AND dp.status_kembali='Dipinjam'
+                           AND x.kategori='Paket' AND x.kode_mapel=? AND x.tingkat_kelas IS ?""",
+                      (p["id_anggota"], b["kode_mapel"], b["kelas"]), one=True)
             if b["kategori"] == "Paket" and milik:
                 ctx["tukar"] = dict(peminjam=request.form.get("peminjam"), kode=b["kode"],
                                     tgl=tgl.isoformat(), milik=milik["kode"], lain=lain["nama"])
@@ -672,9 +950,18 @@ def kembali():
             flash(f"Error: buku {b['kode']} tidak sedang dipinjam oleh {p['nama']}.", "error")
         if not ctx:
             return redirect(url_for("kembali"))
-    aktif = q("""SELECT pj.*, b.kode, b.judul, m.nama, m.rombel FROM pinjaman pj
-                 JOIN buku b ON b.id=pj.buku_id JOIN peminjam m ON m.id=pj.peminjam_id
-                 WHERE pj.status='Dipinjam' ORDER BY pj.jatuh_tempo IS NULL, pj.jatuh_tempo LIMIT 30""")
+
+    aktif = q("""SELECT dp.id_detail AS id, p.tanggal_jatuh_tempo AS jatuh_tempo,
+                    e.kode_eksemplar AS kode, b.judul_buku AS judul,
+                    a.nama_anggota AS nama, r.nama_rombel AS rombel
+                 FROM detail_peminjaman dp
+                 JOIN peminjaman p ON p.id_peminjaman = dp.id_peminjaman
+                 JOIN eksemplar_buku e ON e.id_eksemplar = dp.id_eksemplar
+                 JOIN buku b ON b.id_buku = e.id_buku
+                 JOIN anggota a ON a.id_anggota = p.id_anggota
+                 LEFT JOIN rombel r ON r.id_rombel = a.id_rombel
+                 WHERE dp.status_kembali='Dipinjam'
+                 ORDER BY p.tanggal_jatuh_tempo IS NULL, p.tanggal_jatuh_tempo LIMIT 30""")
     return render_template("kembali.html", opsi=_opsi_peminjam(), aktif=aktif, **ctx)
 
 
@@ -687,21 +974,32 @@ def kembali_tukar():
     tgl = parse_date(request.form.get("tgl"), today())
     if not p or not b:
         abort(400)
-    lain = pinjaman_aktif(b["id"])
-    milik = q("""SELECT pj.* FROM pinjaman pj JOIN buku x ON x.id=pj.buku_id
-                 WHERE pj.peminjam_id=? AND pj.status='Dipinjam' AND x.kategori='Paket'
-                 AND x.kode_mapel=? AND x.kelas IS ?""", (p["id"], b["kode_mapel"], b["kelas"]), one=True)
+    lain = pinjaman_aktif(b["id_eksemplar"])
+    milik = q("""SELECT dp.*, p.tanggal_jatuh_tempo AS jatuh_tempo
+                 FROM detail_peminjaman dp
+                 JOIN peminjaman p ON p.id_peminjaman = dp.id_peminjaman
+                 JOIN eksemplar_buku e ON e.id_eksemplar = dp.id_eksemplar
+                 JOIN buku x ON x.id_buku = e.id_buku
+                 WHERE p.id_anggota=? AND dp.status_kembali='Dipinjam'
+                   AND x.kategori='Paket' AND x.kode_mapel=? AND x.tingkat_kelas IS ?""",
+              (p["id_anggota"], b["kode_mapel"], b["kelas"]), one=True)
     if not lain or not milik or b["kategori"] != "Paket":
         flash("Penukaran tidak memenuhi syarat toleransi (harus buku paket mapel & kelas sama).", "error")
         return redirect(url_for("kembali"))
+
     db = get_db()
     note = f"Tukar kode {tgl.isoformat()}"
-    # tukar buku_id antar dua pinjaman, lalu kembalikan pinjaman milik p
-    db.execute("UPDATE pinjaman SET buku_id=?, catatan=? WHERE id=?", (milik["buku_id"], note, lain["id"]))
-    db.execute("UPDATE pinjaman SET buku_id=?, catatan=? WHERE id=?", (b["id"], note, milik["id"]))
+    db.execute("UPDATE detail_peminjaman SET id_eksemplar=?, catatan=? WHERE id_detail=?",
+               (milik["id_eksemplar"], note, lain["id_detail"]))
+    db.execute("UPDATE detail_peminjaman SET id_eksemplar=?, catatan=? WHERE id_detail=?",
+               (b["id_eksemplar"], note, milik["id_detail"]))
     db.commit()
-    _kembalikan(milik, tgl, note)
-    flash(f"Penukaran dicatat: {lain['nama']} kini memegang {q('SELECT kode FROM buku WHERE id=?', (milik['buku_id'],), one=True)['kode']}; "
+
+    milik_tukar = dict(milik, id_eksemplar=b["id_eksemplar"])
+    _kembalikan(milik_tukar, tgl, note)
+    kode_lain = db.execute("SELECT kode_eksemplar FROM eksemplar_buku WHERE id_eksemplar=?",
+                           (milik["id_eksemplar"],)).fetchone()[0]
+    flash(f"Penukaran dicatat: {lain['nama']} kini memegang {kode_lain}; "
           f"{b['kode']} dikembalikan oleh {p['nama']}.", "ok")
     return redirect(url_for("kembali"))
 
@@ -713,7 +1011,7 @@ def api_pratinjau():
     tgl = parse_date(request.args.get("tgl"), today())
     if not b:
         return jsonify(ok=False, pesan="Kode buku tidak ditemukan.")
-    pj = pinjaman_aktif(b["id"])
+    pj = pinjaman_aktif(b["id_eksemplar"])
     if not pj:
         return jsonify(ok=False, pesan=f"{b['kode']} – {b['judul']} tidak sedang dipinjam.")
     telat, denda = hitung_denda(pj["jatuh_tempo"], tgl)
@@ -725,13 +1023,17 @@ def api_pratinjau():
 @app.route("/pinjaman/<int:pid>/hilang", methods=["POST"])
 @admin_required
 def pinjaman_hilang(pid):
-    pj = q("SELECT * FROM pinjaman WHERE id=?", (pid,), one=True) or abort(404)
-    if pj["status"] != "Dipinjam":
+    dp = q("SELECT * FROM detail_peminjaman WHERE id_detail=?", (pid,), one=True) or abort(404)
+    if dp["status_kembali"] != "Dipinjam":
         flash("Hanya pinjaman aktif yang dapat ditandai hilang.", "error")
     else:
         db = get_db()
-        db.execute("UPDATE pinjaman SET status='Hilang', tgl_kembali=NULL WHERE id=?", (pid,))
-        db.execute("UPDATE buku SET kondisi='Hilang' WHERE id=?", (pj["buku_id"],))
+        db.execute("UPDATE detail_peminjaman SET status_kembali='Hilang', tanggal_kembali=NULL WHERE id_detail=?", (pid,))
+        db.execute("UPDATE eksemplar_buku SET kondisi_buku='Hilang', status_sirkulasi='Hilang' WHERE id_eksemplar=?",
+                   (dp["id_eksemplar"],))
+        eks = db.execute("SELECT id_buku FROM eksemplar_buku WHERE id_eksemplar=?", (dp["id_eksemplar"],)).fetchone()
+        if eks:
+            sinkron_stok_buku(db, eks["id_buku"])
         db.commit()
         flash("Buku ditandai Hilang. Peminjam diblokir hingga buku diganti.", "ok")
     return redirect(request.referrer or url_for("pinjaman_list"))
@@ -740,13 +1042,24 @@ def pinjaman_hilang(pid):
 @app.route("/pinjaman/<int:pid>/diganti", methods=["POST"])
 @admin_required
 def pinjaman_diganti(pid):
-    pj = q("SELECT * FROM pinjaman WHERE id=?", (pid,), one=True) or abort(404)
-    if pj["status"] != "Hilang":
+    dp = q("SELECT * FROM detail_peminjaman WHERE id_detail=?", (pid,), one=True) or abort(404)
+    if dp["status_kembali"] != "Hilang":
         flash("Status bukan Hilang.", "error")
     else:
         db = get_db()
-        db.execute("UPDATE pinjaman SET status='Diganti', tgl_kembali=? WHERE id=?", (today().isoformat(), pid))
-        db.execute("UPDATE buku SET kondisi='Layak' WHERE id=?", (pj["buku_id"],))
+        db.execute("UPDATE detail_peminjaman SET status_kembali='Diganti', tanggal_kembali=? WHERE id_detail=?",
+                   (today().isoformat(), pid))
+        db.execute("UPDATE eksemplar_buku SET kondisi_buku='Layak', status_sirkulasi='Tersedia' WHERE id_eksemplar=?",
+                   (dp["id_eksemplar"],))
+        eks = db.execute("SELECT id_buku FROM eksemplar_buku WHERE id_eksemplar=?", (dp["id_eksemplar"],)).fetchone()
+        if eks:
+            sinkron_stok_buku(db, eks["id_buku"])
+        sisa_aktif = db.execute(
+            "SELECT COUNT(*) FROM detail_peminjaman WHERE id_peminjaman=? AND status_kembali='Dipinjam'",
+            (dp["id_peminjaman"],)
+        ).fetchone()[0]
+        if sisa_aktif == 0:
+            db.execute("UPDATE peminjaman SET status='Selesai' WHERE id_peminjaman=?", (dp["id_peminjaman"],))
         db.commit()
         flash("Status 'Sudah Diganti'. Blokir peminjaman dicabut dan buku pengganti tercatat Layak.", "ok")
     return redirect(request.referrer or url_for("pinjaman_list"))
@@ -758,24 +1071,34 @@ def pinjaman_list():
     where, args = ["1=1"], []
     st = request.args.get("status", "")
     if st in ("Dipinjam", "Dikembalikan", "Hilang", "Diganti"):
-        where.append("pj.status=?")
+        where.append("dp.status_kembali=?")
         args.append(st)
     if request.args.get("jenis") in KATEGORI:
-        where.append("pj.jenis=?")
+        where.append("pj.jenis_peminjaman=?")
         args.append(request.args["jenis"])
     if request.args.get("telat"):
-        where.append("pj.status='Dipinjam' AND pj.jatuh_tempo < ?")
+        where.append("dp.status_kembali='Dipinjam' AND pj.tanggal_jatuh_tempo < ?")
         args.append(today().isoformat())
     s = request.args.get("q", "").strip()
     if s:
-        where.append("(m.nama LIKE ? OR b.kode LIKE ? OR b.judul LIKE ?)")
+        where.append("(a.nama_anggota LIKE ? OR e.kode_eksemplar LIKE ? OR b.judul_buku LIKE ?)")
         args += [f"%{s}%"] * 3
     W = " AND ".join(where)
-    base = f"""FROM pinjaman pj JOIN buku b ON b.id=pj.buku_id JOIN peminjam m ON m.id=pj.peminjam_id WHERE {W}"""
-    total = q(f"SELECT COUNT(*) c {base}", args, one=True)["c"]
+    base = """FROM detail_peminjaman dp
+              JOIN peminjaman pj ON pj.id_peminjaman = dp.id_peminjaman
+              JOIN eksemplar_buku e ON e.id_eksemplar = dp.id_eksemplar
+              JOIN buku b ON b.id_buku = e.id_buku
+              JOIN anggota a ON a.id_anggota = pj.id_anggota
+              LEFT JOIN rombel r ON r.id_rombel = a.id_rombel"""
+    total = q(f"SELECT COUNT(*) c {base} WHERE {W}", args, one=True)["c"]
     page, pages, off = paginate(total)
-    rows = q(f"""SELECT pj.*, b.kode, b.judul, m.nama, m.rombel {base}
-                 ORDER BY pj.id DESC LIMIT {PER_PAGE} OFFSET {off}""", args)
+    rows = q(f"""SELECT dp.id_detail AS id, pj.jenis_peminjaman AS jenis,
+                    pj.tanggal_peminjaman AS tgl_pinjam, pj.tanggal_jatuh_tempo AS jatuh_tempo,
+                    dp.tanggal_kembali AS tgl_kembali, dp.status_kembali AS status, dp.denda,
+                    e.kode_eksemplar AS kode, b.judul_buku AS judul,
+                    a.nama_anggota AS nama, r.nama_rombel AS rombel
+                 {base} WHERE {W}
+                 ORDER BY dp.id_detail DESC LIMIT {PER_PAGE} OFFSET {off}""", args)
     return render_template("pinjaman.html", rows=rows, total=total, page=page, pages=pages,
                            f=request.args, hari_ini=today().isoformat())
 
@@ -794,16 +1117,32 @@ def api_cari():
     if not s:
         return jsonify(buku=[], peminjam=[])
     like = f"%{s}%"
-    buku = q("""SELECT b.id, b.kode, b.judul, b.kelas, b.kategori, b.kondisi, b.lokasi,
-                (SELECT m.nama FROM pinjaman p JOIN peminjam m ON m.id=p.peminjam_id
-                 WHERE p.buku_id=b.id AND p.status='Dipinjam') dipinjam_oleh
-                FROM buku b WHERE b.kode LIKE ? OR b.judul LIKE ?
-                ORDER BY (upper(b.kode)=upper(?)) DESC, b.kode_mapel, b.no_induk LIMIT 25""", (like, like, s))
-    pem = q("""SELECT m.id, m.nomor_id, m.nama, m.tipe, m.rombel,
-               (SELECT GROUP_CONCAT(b.kode || ' ' || b.judul, '; ') FROM pinjaman p JOIN buku b ON b.id=p.buku_id
-                WHERE p.peminjam_id=m.id AND p.status='Dipinjam') pinjaman,
-               (SELECT COUNT(*) FROM pinjaman p WHERE p.peminjam_id=m.id AND p.status='Hilang') hilang
-               FROM peminjam m WHERE m.nama LIKE ? OR m.nomor_id LIKE ? ORDER BY m.nama LIMIT 25""", (like, like))
+    buku = q("""SELECT e.id_eksemplar AS id, e.kode_eksemplar AS kode, b.judul_buku AS judul,
+                   b.tingkat_kelas AS kelas, b.kategori, e.kondisi_buku AS kondisi, e.lokasi,
+                   (SELECT a.nama_anggota FROM detail_peminjaman dp
+                    JOIN peminjaman p ON p.id_peminjaman = dp.id_peminjaman
+                    JOIN anggota a ON a.id_anggota = p.id_anggota
+                    WHERE dp.id_eksemplar=e.id_eksemplar AND dp.status_kembali='Dipinjam') dipinjam_oleh
+                FROM eksemplar_buku e
+                JOIN buku b ON b.id_buku = e.id_buku
+                WHERE e.kode_eksemplar LIKE ? OR b.judul_buku LIKE ?
+                ORDER BY (upper(e.kode_eksemplar)=upper(?)) DESC, b.kode_mapel, e.nomor_induk LIMIT 25""",
+             (like, like, s))
+    pem = q("""SELECT a.id_anggota AS id, a.nomor_id, a.nama_anggota AS nama,
+                  a.jenis_anggota AS tipe, r.nama_rombel AS rombel,
+                  (SELECT GROUP_CONCAT(e.kode_eksemplar || ' ' || b.judul_buku, '; ')
+                   FROM detail_peminjaman dp
+                   JOIN peminjaman p ON p.id_peminjaman = dp.id_peminjaman
+                   JOIN eksemplar_buku e ON e.id_eksemplar = dp.id_eksemplar
+                   JOIN buku b ON b.id_buku = e.id_buku
+                   WHERE p.id_anggota=a.id_anggota AND dp.status_kembali='Dipinjam') pinjaman,
+                  (SELECT COUNT(*) FROM detail_peminjaman dp
+                   JOIN peminjaman p ON p.id_peminjaman = dp.id_peminjaman
+                   WHERE p.id_anggota=a.id_anggota AND dp.status_kembali='Hilang') hilang
+               FROM anggota a
+               LEFT JOIN rombel r ON r.id_rombel = a.id_rombel
+               WHERE a.nama_anggota LIKE ? OR a.nomor_id LIKE ?
+               ORDER BY a.nama_anggota LIMIT 25""", (like, like))
     return jsonify(buku=[dict(r) for r in buku], peminjam=[dict(r) for r in pem])
 
 
@@ -817,21 +1156,27 @@ def katalog():
 @app.route("/api/katalog")
 @login_required
 def api_katalog():
-    where, args = ["b.kondisi != 'Usulan Penghapusan'"], []
+    where, args = ["e.kondisi_buku != 'Usulan Penghapusan'"], []
     s = request.args.get("q", "").strip()
     if s:
-        where.append("(b.judul LIKE ? OR m.nama LIKE ?)")
+        where.append("(b.judul_buku LIKE ? OR m.nama LIKE ?)")
         args += [f"%{s}%"] * 2
-    for key, col in (("kelas", "b.kelas"), ("kategori", "b.kategori"), ("mapel", "b.kode_mapel")):
+    for key, col in (("kelas", "b.tingkat_kelas"), ("kategori", "b.kategori"), ("mapel", "b.kode_mapel")):
         if request.args.get(key):
             where.append(f"{col}=?")
             args.append(request.args[key])
-    rows = q(f"""SELECT b.judul, b.kelas, b.kategori, m.nama mapel, COUNT(*) total,
-                 SUM(CASE WHEN b.kondisi='Layak' AND NOT EXISTS
-                     (SELECT 1 FROM pinjaman p WHERE p.buku_id=b.id AND p.status='Dipinjam')
-                     THEN 1 ELSE 0 END) tersedia
-                 FROM buku b JOIN mapel m ON m.kode=b.kode_mapel WHERE {' AND '.join(where)}
-                 GROUP BY b.judul, b.kelas, b.kategori, m.nama ORDER BY b.kelas, m.nama, b.judul LIMIT 300""", args)
+    rows = q(f"""SELECT b.judul_buku AS judul, b.tingkat_kelas AS kelas, b.kategori,
+                    m.nama mapel, COUNT(*) total,
+                    SUM(CASE WHEN e.kondisi_buku='Layak' AND NOT EXISTS
+                        (SELECT 1 FROM detail_peminjaman dp
+                         WHERE dp.id_eksemplar=e.id_eksemplar AND dp.status_kembali='Dipinjam')
+                        THEN 1 ELSE 0 END) tersedia
+                 FROM eksemplar_buku e
+                 JOIN buku b ON b.id_buku = e.id_buku
+                 JOIN mapel m ON m.kode = b.kode_mapel
+                 WHERE {' AND '.join(where)}
+                 GROUP BY b.judul_buku, b.tingkat_kelas, b.kategori, m.nama
+                 ORDER BY b.tingkat_kelas, m.nama, b.judul_buku LIMIT 300""", args)
     return jsonify([dict(r) for r in rows])
 
 
@@ -839,19 +1184,38 @@ def api_katalog():
 def data_laporan(ta, sem):
     awal, akhir = semester_range(ta, sem)
     a, z = awal.isoformat(), akhir.isoformat()
-    inventaris = q("""SELECT m.kode, m.nama, COALESCE(b.kelas,0) kelas, b.kategori, COUNT(*) total,
-                      SUM(b.kondisi='Layak') layak, SUM(b.kondisi='Rusak') rusak,
-                      SUM(b.kondisi='Usulan Penghapusan') usulan, SUM(b.kondisi='Hilang') hilang,
+    inventaris = q("""SELECT m.kode, m.nama, COALESCE(b.tingkat_kelas,0) kelas, b.kategori, COUNT(*) total,
+                      SUM(e.kondisi_buku='Layak') layak, SUM(e.kondisi_buku='Rusak') rusak,
+                      SUM(e.kondisi_buku='Usulan Penghapusan') usulan, SUM(e.kondisi_buku='Hilang') hilang,
                       SUM(b.created_at BETWEEN ? AND ?) baru
-                      FROM buku b JOIN mapel m ON m.kode=b.kode_mapel
+                      FROM eksemplar_buku e
+                      JOIN buku b ON b.id_buku = e.id_buku
+                      JOIN mapel m ON m.kode = b.kode_mapel
                       WHERE b.created_at <= ?
-                      GROUP BY m.kode, m.nama, b.kelas, b.kategori ORDER BY b.kelas, m.nama""", (a, z, z))
-    transaksi = q("""SELECT pj.*, b.kode, b.judul, m.nama, m.rombel, m.tipe FROM pinjaman pj
-                     JOIN buku b ON b.id=pj.buku_id JOIN peminjam m ON m.id=pj.peminjam_id
-                     WHERE pj.tgl_pinjam BETWEEN ? AND ? ORDER BY pj.tgl_pinjam, pj.id""", (a, z))
-    ringkas = q("""SELECT jenis, COUNT(*) n, SUM(status='Dikembalikan') kembali, SUM(status='Dipinjam') aktif,
-                   SUM(status IN ('Hilang','Diganti')) hilang, SUM(denda) denda
-                   FROM pinjaman WHERE tgl_pinjam BETWEEN ? AND ? GROUP BY jenis""", (a, z))
+                      GROUP BY m.kode, m.nama, b.tingkat_kelas, b.kategori
+                      ORDER BY b.tingkat_kelas, m.nama""", (a, z, z))
+    transaksi = q("""SELECT pj.tanggal_peminjaman AS tgl_pinjam, pj.tanggal_jatuh_tempo AS jatuh_tempo,
+                      pj.jenis_peminjaman AS jenis, dp.tanggal_kembali AS tgl_kembali,
+                      dp.status_kembali AS status, dp.denda,
+                      e.kode_eksemplar AS kode, b.judul_buku AS judul,
+                      a.nama_anggota AS nama, r.nama_rombel AS rombel, a.jenis_anggota AS tipe
+                   FROM detail_peminjaman dp
+                   JOIN peminjaman pj ON pj.id_peminjaman = dp.id_peminjaman
+                   JOIN eksemplar_buku e ON e.id_eksemplar = dp.id_eksemplar
+                   JOIN buku b ON b.id_buku = e.id_buku
+                   JOIN anggota a ON a.id_anggota = pj.id_anggota
+                   LEFT JOIN rombel r ON r.id_rombel = a.id_rombel
+                   WHERE pj.tanggal_peminjaman BETWEEN ? AND ?
+                   ORDER BY pj.tanggal_peminjaman, dp.id_detail""", (a, z))
+    ringkas = q("""SELECT pj.jenis_peminjaman AS jenis, COUNT(*) n,
+                      SUM(dp.status_kembali='Dikembalikan') kembali,
+                      SUM(dp.status_kembali='Dipinjam') aktif,
+                      SUM(dp.status_kembali IN ('Hilang','Diganti')) hilang,
+                      SUM(dp.denda) denda
+                   FROM detail_peminjaman dp
+                   JOIN peminjaman pj ON pj.id_peminjaman = dp.id_peminjaman
+                   WHERE pj.tanggal_peminjaman BETWEEN ? AND ?
+                   GROUP BY pj.jenis_peminjaman""", (a, z))
     return awal, akhir, inventaris, transaksi, ringkas
 
 
@@ -888,7 +1252,7 @@ def laporan_csv():
             w.writerow([r["tgl_pinjam"], r["kode"], r["judul"], r["nama"], r["rombel"] or "Guru", r["jenis"],
                         r["jatuh_tempo"] or "", r["tgl_kembali"] or "", r["status"], r["denda"]])
     name = f"laporan-{jenis}-{ta.replace('/', '-')}-{sem}.csv"
-    return Response("﻿" + out.getvalue(), mimetype="text/csv",
+    return Response("\ufeff" + out.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": f"attachment; filename={name}"})
 
 
@@ -904,21 +1268,24 @@ def pengguna():
         elif q("SELECT 1 FROM users WHERE username=?", (un,), one=True):
             flash("Nama pengguna sudah dipakai.", "error")
         else:
-            get_db().execute("INSERT INTO users(username,nama,password_hash,role) VALUES (?,?,?,?)",
-                             (un, nama, generate_password_hash(pw), role))
+            get_db().execute(
+                "INSERT INTO users(nama_lengkap,username,password,role) VALUES (?,?,?,?)",
+                (nama, un, generate_password_hash(pw), role)
+            )
             get_db().commit()
             flash(f"Akun {un} dibuat.", "ok")
         return redirect(url_for("pengguna"))
-    return render_template("pengguna.html", rows=q("SELECT * FROM users ORDER BY role, username"))
+    rows = q("SELECT id_user AS id, nama_lengkap AS nama, username, role FROM users ORDER BY role, username")
+    return render_template("pengguna.html", rows=rows)
 
 
 @app.route("/pengguna/<int:uid>/hapus", methods=["POST"])
 @admin_required
 def pengguna_hapus(uid):
-    if uid == current_user()["id"]:
+    if uid == current_user()["id_user"]:
         flash("Tidak dapat menghapus akun yang sedang dipakai.", "error")
     else:
-        get_db().execute("DELETE FROM users WHERE id=?", (uid,))
+        get_db().execute("DELETE FROM users WHERE id_user=?", (uid,))
         get_db().commit()
         flash("Akun dihapus.", "ok")
     return redirect(url_for("pengguna"))
@@ -931,7 +1298,7 @@ def pengguna_sandi(uid):
     if len(pw) < 6:
         flash("Kata sandi minimal 6 karakter.", "error")
     else:
-        get_db().execute("UPDATE users SET password_hash=? WHERE id=?", (generate_password_hash(pw), uid))
+        get_db().execute("UPDATE users SET password=? WHERE id_user=?", (generate_password_hash(pw), uid))
         get_db().commit()
         flash("Kata sandi diubah.", "ok")
     return redirect(url_for("pengguna"))
@@ -940,29 +1307,55 @@ def pengguna_sandi(uid):
 # ------------------------------------------------------------------ Data demo
 def seed_demo():
     db = sqlite3.connect(DB_PATH)
-    if db.execute("SELECT 1 FROM buku LIMIT 1").fetchone():
+    db.execute("PRAGMA foreign_keys = ON")
+    if db.execute("SELECT 1 FROM eksemplar_buku LIMIT 1").fetchone():
         print("Data buku sudah ada, demo dilewati.")
+        db.close()
         return
     y = date.today().year
+    jadwal_demo = f"{y}-07"
 
-    def add(kode_mapel, judul, kelas, kat, n, bulan=7):
-        start = db.execute("SELECT COALESCE(MAX(no_induk),0)+1 FROM buku WHERE kode_mapel=?", (kode_mapel,)).fetchone()[0]
+    def add(kode_mapel, judul, kelas, kat, n):
+        start = db.execute(
+            """SELECT COALESCE(MAX(e.nomor_induk),0)+1
+               FROM eksemplar_buku e JOIN buku b ON b.id_buku=e.id_buku
+               WHERE b.kode_mapel=?""",
+            (kode_mapel,)
+        ).fetchone()[0]
+        cur = db.execute(
+            """INSERT INTO buku(kode_mapel,judul_buku,kategori,tingkat_kelas,sumber_dana,jadwal_pengadaan)
+               VALUES (?,?,?,?, 'Dana BOS', ?)""",
+            (kode_mapel, judul, kat, kelas, jadwal_demo)
+        )
+        id_buku = cur.lastrowid
         for i in range(n):
-            db.execute("""INSERT INTO buku(kode_mapel,no_induk,kode,judul,kelas,kategori,sumber,tahun,bulan,lokasi)
-                          VALUES (?,?,?,?,?,?, 'Dana BOS',?,?, 'Rak Perpustakaan')""",
-                       (kode_mapel, start + i, f"{kode_mapel}.{start + i}", judul, kelas, kat, y, bulan))
+            db.execute(
+                """INSERT INTO eksemplar_buku(id_buku,kode_eksemplar,nomor_induk,kondisi_buku,status_sirkulasi,lokasi)
+                   VALUES (?,?,?,?, 'Tersedia', 'Rak Perpustakaan')""",
+                (id_buku, f"{kode_mapel}.{start + i}", start + i, "Layak")
+            )
+        sinkron_stok_buku(db, id_buku)
+
     add("B", "Bahasa Indonesia Kelas 7", 7, "Paket", 6)
     add("B", "Bahasa Indonesia Kelas 8", 8, "Paket", 4)
     add("M", "Matematika Kelas 7", 7, "Paket", 6)
     add("A", "IPA Kelas 9", 9, "Paket", 4)
     add("N", "Laskar Pelangi", None, "Novel", 3)
     add("N", "Bumi Manusia", None, "Novel", 2)
+
     for no, nama, rombel in [("1001", "Andi Pratama", "7A"), ("1002", "Budi Santoso", "7A"),
                              ("1003", "Citra Lestari", "7B"), ("2001", "Dewi Anggraini", "8C"),
                              ("3001", "Eko Wijaya", "9G")]:
-        db.execute("INSERT INTO peminjam(nomor_id,nama,tipe,rombel,kelas) VALUES (?,?,?,?,?)",
-                   (no, nama, "siswa", rombel, int(rombel[0])))
-    db.execute("INSERT INTO peminjam(nomor_id,nama,tipe) VALUES ('198001012005','Ibu Sari, S.Pd.','guru')")
+        id_rombel = _ensure_rombel(db, rombel)
+        db.execute(
+            """INSERT INTO anggota(nomor_id, nama_anggota, jenis_anggota, status_anggota, id_rombel)
+               VALUES (?,?,?,?,?)""",
+            (no, nama, "siswa", "Aktif", id_rombel)
+        )
+    db.execute(
+        """INSERT INTO anggota(nomor_id, nama_anggota, jenis_anggota, status_anggota, id_rombel)
+           VALUES ('198001012005','Ibu Sari, S.Pd.','guru','Aktif',NULL)"""
+    )
     db.commit()
     db.close()
     print("Data demo dibuat.")
