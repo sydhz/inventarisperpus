@@ -1,2 +1,4 @@
 data/inventaris.db
 data/secret.key
+__pycache__/
+*.py[cod]
