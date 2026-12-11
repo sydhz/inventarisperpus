@@ -178,6 +178,21 @@ def siswa_required(f):
     return w
 
 
+def buat_prefix(kode_mapel, kelas, tahun):
+    """Format kode buku: matpel_kelas_tahunterbit_nomorbuku (kelas 0 = novel/umum)."""
+    return f"{kode_mapel}_{kelas or 0}_{tahun}"
+
+
+def nomor_berikutnya(db, prefix):
+    """Nomor buku berikutnya untuk kombinasi matpel_kelas_tahun yang sama."""
+    row = db.execute(
+        """SELECT COALESCE(MAX(nomor_induk),0)+1 FROM eksemplar_buku
+           WHERE kode_eksemplar LIKE ? ESCAPE '\\'""",
+        (prefix.replace("_", "\\_") + "\\_%",)
+    ).fetchone()
+    return row[0]
+
+
 def csrf_token():
     if "csrf" not in session:
         session["csrf"] = secrets.token_hex(16)
@@ -499,6 +514,8 @@ def buku_tambah():
             err = "Mata pelajaran tidak valid."
         elif kategori == "Paket" and not kelas:
             err = "Buku paket wajib memiliki tingkat kelas (7, 8, atau 9)."
+        elif not tahun:
+            err = "Tahun terbit wajib diisi (1990–2100)."
         elif not jumlah:
             err = "Jumlah harus 1–500."
         elif kondisi not in KONDISI:
@@ -508,15 +525,9 @@ def buku_tambah():
             return render_template("buku_form.html", mapel=mp, b=f, edit=False)
 
         db = get_db()
-        mulai = awal or (
-            db.execute(
-                """SELECT COALESCE(MAX(e.nomor_induk),0)+1
-                   FROM eksemplar_buku e JOIN buku b ON b.id_buku=e.id_buku
-                   WHERE b.kode_mapel=?""",
-                (kode_mapel,)
-            ).fetchone()[0]
-        )
-        kodes = [f"{kode_mapel}.{mulai + i}" for i in range(jumlah)]
+        prefix = buat_prefix(kode_mapel, kelas, tahun)
+        mulai = awal or nomor_berikutnya(db, prefix)
+        kodes = [f"{prefix}_{mulai + i}" for i in range(jumlah)]
         dup = [k for k in kodes if db.execute("SELECT 1 FROM eksemplar_buku WHERE kode_eksemplar=?", (k,)).fetchone()]
         if dup:
             flash(f"Kode induk sudah ada: {', '.join(dup[:5])}{'…' if len(dup) > 5 else ''}", "error")
@@ -528,8 +539,9 @@ def buku_tambah():
 
         induk = db.execute(
             """SELECT id_buku FROM buku
-               WHERE judul_buku=? AND kode_mapel=? AND kategori=? AND tingkat_kelas IS ?""",
-            (judul, kode_mapel, kategori, kelas_val)
+               WHERE judul_buku=? AND kode_mapel=? AND kategori=? AND tingkat_kelas IS ?
+                 AND substr(jadwal_pengadaan,1,4)=?""",
+            (judul, kode_mapel, kategori, kelas_val, str(tahun))
         ).fetchone()
         if induk:
             id_buku = induk[0]
@@ -1328,12 +1340,8 @@ def seed_demo():
     jadwal_demo = f"{y}-07"
 
     def add(kode_mapel, judul, kelas, kat, n):
-        start = db.execute(
-            """SELECT COALESCE(MAX(e.nomor_induk),0)+1
-               FROM eksemplar_buku e JOIN buku b ON b.id_buku=e.id_buku
-               WHERE b.kode_mapel=?""",
-            (kode_mapel,)
-        ).fetchone()[0]
+        prefix = buat_prefix(kode_mapel, kelas, y)
+        start = nomor_berikutnya(db, prefix)
         cur = db.execute(
             """INSERT INTO buku(kode_mapel,judul_buku,kategori,tingkat_kelas,sumber_dana,jadwal_pengadaan)
                VALUES (?,?,?,?, 'Dana BOS', ?)""",
@@ -1344,7 +1352,7 @@ def seed_demo():
             db.execute(
                 """INSERT INTO eksemplar_buku(id_buku,kode_eksemplar,nomor_induk,kondisi_buku,status_sirkulasi,lokasi)
                    VALUES (?,?,?,?, 'Tersedia', 'Rak Perpustakaan')""",
-                (id_buku, f"{kode_mapel}.{start + i}", start + i, "Layak")
+                (id_buku, f"{prefix}_{start + i}", start + i, "Layak")
             )
         sinkron_stok_buku(db, id_buku)
 

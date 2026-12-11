@@ -8,7 +8,7 @@ pip install -r requirements.txt
 python app.py --demo      # --demo opsional: isi data contoh
 # buka http://localhost:5000
 ```
-# cloudflared tunnel --url http://127.0.0.1:5000
+cloudflared tunnel --url http://127.0.0.1:5000
 
 Akun awal: `admin / admin123` (pustakawan & kepala perpus) dan `siswa / siswa123` (hanya katalog).
 **Ganti kata sandi** di menu *Akun* sebelum dipakai. Untuk jaringan sekolah: `HOST=0.0.0.0 python app.py`
@@ -17,7 +17,7 @@ Akun awal: `admin / admin123` (pustakawan & kepala perpus) dan `siswa / siswa123
 ## Pemetaan kebutuhan
 | Kebutuhan | Lokasi di aplikasi |
 |---|---|
-| REQ-01 / FR-01 kode `KodeMapel.NoInduk` (mis. B.1), kelas, kategori, Dana BOS, tahun/bulan, jumlah | Inventaris Buku → Tambah |
+| REQ-01 / FR-01 kode `mapel_kelas_tahun_nomor` (mis. B_7_2026_1), kelas, kategori, Dana BOS, tahun/bulan, jumlah | Inventaris Buku → Tambah |
 | REQ-02 / FR-02 distribusi paket per rombel 7A–9G & guru; kode tertukar = "Error" | Peminjaman, Pengembalian, Peminjam |
 | REQ-03 / FR-03 buku hilang, blokir otomatis, "Sudah Diganti", toleransi tukar kode | Riwayat / detail Peminjam / Pengembalian |
 | REQ-04 / FR-04 jatuh tempo +3 hari, denda Rp 100/hari (ubah di `app.py`: `LAMA_PINJAM_NOVEL`, `DENDA_PER_HARI`) | Peminjaman & Pengembalian (pratinjau denda) |

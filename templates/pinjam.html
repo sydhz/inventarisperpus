@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% from "macros.html" import csrf with context %}{% block body %}<h1>Peminjaman Buku</h1>
 <form class="card" method="post" data-noenter>{{ csrf() }}
 <div class="row"><div><label>Peminjam (NIS/NIP atau nama)</label><input name="peminjam" list="dl" autocomplete="off" required placeholder="ketik untuk mencari"><datalist id="dl">{% for o in opsi %}<option value="{{ o }}">{% endfor %}</datalist></div>
-<div><label>Kode buku</label><input name="kode" data-scan placeholder="scan / ketik, mis. B.1" required></div>
+<div><label>Kode buku</label><input name="kode" data-scan placeholder="scan / ketik, mis. B_7_2026_1" required></div>
 <div><label>Tanggal pinjam</label><input type="date" name="tgl" value="{{ today }}"></div><div><button class="btn">Pinjamkan</button></div></div>
 <p class="hint">Buku paket: sesuai kelas/rombel peminjam, tanpa jatuh tempo. Novel/umum: jatuh tempo +{{ LAMA }} hari, denda {{ rupiah(DENDA) }}/hari. Peminjam dengan tanggungan buku hilang akan ditolak otomatis.</p></form>
 <h2>Pinjaman aktif terbaru</h2>
