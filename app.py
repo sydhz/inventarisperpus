@@ -166,6 +166,18 @@ def admin_required(f):
     return w
 
 
+def siswa_required(f):
+    @wraps(f)
+    def w(*a, **k):
+        u = current_user()
+        if not u:
+            return redirect(url_for("login", next=request.path))
+        if u["role"] != "siswa":
+            return redirect(url_for("dashboard"))
+        return f(*a, **k)
+    return w
+
+
 def csrf_token():
     if "csrf" not in session:
         session["csrf"] = secrets.token_hex(16)
@@ -1148,13 +1160,13 @@ def api_cari():
 
 # ------------------------------------------------------------------ Katalog siswa (REQ-08)
 @app.route("/katalog")
-@login_required
+@siswa_required
 def katalog():
     return render_template("katalog.html", mapel=q("SELECT * FROM mapel ORDER BY nama"))
 
 
 @app.route("/api/katalog")
-@login_required
+@siswa_required
 def api_katalog():
     where, args = ["e.kondisi_buku != 'Usulan Penghapusan'"], []
     s = request.args.get("q", "").strip()

@@ -19,10 +19,10 @@
  <a href="{{ url_for('peminjam') }}" class="{{ 'on' if ep and ep.startswith('peminjam') }}">Peminjam</a>
  <a href="{{ url_for('kondisi') }}" class="{{ 'on' if ep in ('kondisi','penghapusan') }}">Kondisi &amp; Penghapusan</a>
  <a href="{{ url_for('laporan') }}" class="{{ 'on' if ep=='laporan' }}">Laporan</a>
- <a href="{{ url_for('mapel') }}" class="{{ 'on' if ep=='mapel' }}">Mapel</a>
  <a href="{{ url_for('pengguna') }}" class="{{ 'on' if ep=='pengguna' }}">Akun</a>
-{% endif %}
+{% else %}
  <a href="{{ url_for('katalog') }}" class="{{ 'on' if ep=='katalog' }}">Katalog</a>
+{% endif %}
 </nav>
 {% endif %}
 <main>
