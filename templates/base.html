@@ -22,6 +22,7 @@
  <a href="{{ url_for('pengguna') }}" class="{{ 'on' if ep=='pengguna' }}">Akun</a>
 {% else %}
  <a href="{{ url_for('katalog') }}" class="{{ 'on' if ep=='katalog' }}">Katalog</a>
+ <a href="{{ url_for('pinjaman_list') }}" class="{{ 'on' if ep=='pinjaman_list' }}">Riwayat</a>
 {% endif %}
 </nav>
 {% endif %}

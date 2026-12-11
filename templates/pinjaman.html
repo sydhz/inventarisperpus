@@ -7,6 +7,6 @@
 {% if rows %}<div class="tw"><table><tr><th>Pinjam</th><th>Kode</th><th>Judul</th><th>Peminjam</th><th>Jenis</th><th>Jatuh tempo</th><th>Kembali</th><th>Status</th><th class="n">Denda</th><th></th></tr>
 {% for r in rows %}<tr><td>{{ tgl_id(r.tgl_pinjam) }}</td><td>{{ r.kode }}</td><td>{{ r.judul }}</td><td>{{ r.nama }} ({{ r.rombel or 'Guru' }})</td><td>{{ r.jenis }}</td>
 <td>{{ tgl_id(r.jatuh_tempo) if r.jatuh_tempo else '-' }}</td><td>{{ tgl_id(r.tgl_kembali) if r.tgl_kembali else '-' }}</td><td>{{ status_tag(r.status) }}</td><td class="n">{{ rupiah(r.denda) }}</td>
-<td>{% if r.status=='Dipinjam' %}<form class="inline" method="post" action="{{ url_for('pinjaman_hilang', pid=r.id) }}" onsubmit="return confirm('Tandai buku hilang?')">{{ csrf() }}<button class="btn sm amber">Hilang</button></form>
+<td>{% if user.role!='admin' %}{% elif r.status=='Dipinjam' %}<form class="inline" method="post" action="{{ url_for('pinjaman_hilang', pid=r.id) }}" onsubmit="return confirm('Tandai buku hilang?')">{{ csrf() }}<button class="btn sm amber">Hilang</button></form>
 {% elif r.status=='Hilang' %}<form class="inline" method="post" action="{{ url_for('pinjaman_diganti', pid=r.id) }}">{{ csrf() }}<button class="btn sm">Sudah diganti</button></form>{% endif %}</td></tr>{% endfor %}</table></div>
 {{ pager(page, pages, total) }}{% else %}<div class="card empty">Tidak ada data.</div>{% endif %}{% endblock %}

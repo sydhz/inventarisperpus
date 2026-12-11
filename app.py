@@ -1090,7 +1090,7 @@ def pinjaman_diganti(pid):
 
 
 @app.route("/pinjaman")
-@admin_required
+@login_required
 def pinjaman_list():
     where, args = ["1=1"], []
     st = request.args.get("status", "")
