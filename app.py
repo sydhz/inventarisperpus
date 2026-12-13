@@ -468,7 +468,8 @@ def buku_list():
     rows = q(f"""SELECT e.id_eksemplar AS id, e.id_buku, e.kode_eksemplar AS kode, e.nomor_induk AS no_induk,
                     e.kondisi_buku AS kondisi, e.status_sirkulasi, e.lokasi, e.catatan,
                     b.judul_buku AS judul, b.tingkat_kelas AS kelas, b.kategori,
-                    b.sumber_dana AS sumber, b.jadwal_pengadaan, b.stok_total, b.stok_teredia,
+                    b.sumber_dana AS sumber, b.jadwal_pengadaan, CAST(substr(b.jadwal_pengadaan,1,4) AS INTEGER) AS tahun,
+                    CAST(NULLIF(substr(b.jadwal_pengadaan,6,2),'') AS INTEGER) AS bulan, b.stok_total, b.stok_teredia,
                     b.kode_mapel, m.nama mapel_nama,
                     (SELECT COUNT(*) FROM detail_peminjaman dp
                      WHERE dp.id_eksemplar=e.id_eksemplar AND dp.status_kembali='Dipinjam') dipinjam
@@ -578,7 +579,8 @@ def buku_edit(bid):
     row = q("""SELECT e.id_eksemplar AS id, e.id_buku, e.kode_eksemplar AS kode, e.nomor_induk AS no_induk,
                     e.kondisi_buku AS kondisi, e.status_sirkulasi, e.lokasi, e.catatan,
                     b.judul_buku AS judul, b.tingkat_kelas AS kelas, b.kategori,
-                    b.sumber_dana AS sumber, b.jadwal_pengadaan, b.kode_mapel
+                    b.sumber_dana AS sumber, b.jadwal_pengadaan, CAST(substr(b.jadwal_pengadaan,1,4) AS INTEGER) AS tahun,
+                    CAST(NULLIF(substr(b.jadwal_pengadaan,6,2),'') AS INTEGER) AS bulan, b.kode_mapel
                  FROM eksemplar_buku e
                  JOIN buku b ON b.id_buku = e.id_buku
                  WHERE e.id_eksemplar=?""", (bid,), one=True) or abort(404)

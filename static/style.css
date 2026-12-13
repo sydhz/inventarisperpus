@@ -46,7 +46,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--blue);ba
 
 /* ---- tabel ---- */
 table{width:100%;border-collapse:collapse;background:#fff;font-size:14px}
-th,td{padding:11px 13px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th,td{padding:11px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 th{background:var(--blue);color:#fff;font-size:13px;font-weight:700;white-space:nowrap;border-bottom:0}
 tr:hover td{background:#f3f9fd}
 tr:last-child td{border-bottom:0}
