@@ -6,16 +6,16 @@
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.55 system-ui,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
 a{color:var(--blue)}
-:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 
 /* ---- header ---- */
 header.top{background:var(--blue);color:#fff;display:flex;align-items:center;gap:16px;padding:0 max(24px,calc((100% - 1180px)/2 + 24px));min-height:72px;border-bottom:4px solid var(--gold)}
-header.top .brand{font-weight:800;font-size:19px;color:#fff;text-decoration:none;display:flex;align-items:center;letter-spacing:.1px}
-header.top .brand .logo{height:var(--logo-h);width:auto;margin-right:14px;flex:none;filter:drop-shadow(0 1px 3px rgba(0,0,0,.4))}
+header.top .brand{cursor:default;user-select:none;-webkit-user-select:none;font-weight:800;font-size:19px;color:#fff;text-decoration:none;display:flex;align-items:center;letter-spacing:.1px}
+header.top .brand .logo{pointer-events:none;-webkit-user-drag:none;height:var(--logo-h);width:auto;margin-right:14px;flex:none;filter:drop-shadow(0 1px 3px rgba(0,0,0,.4))}
 header.top .who{margin-left:auto;font-size:13.5px;display:flex;gap:12px;align-items:center;color:#e3f2fb}
 
 /* ---- menu atas (tab bentuk pil) ---- */
-nav.menu{background:#fff;display:flex;gap:6px;padding:10px max(24px,calc((100% - 1180px)/2 + 24px));overflow-x:auto;position:sticky;top:0;z-index:10;border-bottom:1px solid var(--line);box-shadow:0 4px 14px rgba(7,80,127,.07)}
+nav.menu{background:#fff;display:flex;gap:6px;padding:10px max(24px,calc((100% - 1180px)/2 + 24px));overflow-x:auto;overflow-y:hidden;position:sticky;top:0;z-index:10;border-bottom:1px solid var(--line);box-shadow:0 4px 14px rgba(7,80,127,.07)}
 nav.menu a{color:var(--blue-d);text-decoration:none;padding:7px 15px;font-size:14.5px;font-weight:600;border-radius:99px;white-space:nowrap}
 nav.menu a:hover{background:var(--blue-l)}
 nav.menu a.on{background:var(--blue);color:#fff}
@@ -38,7 +38,7 @@ h2{font-size:18px;font-weight:700;margin:30px 0 12px;color:var(--blue-d)}
 /* ---- form ---- */
 label{display:block;font-weight:600;font-size:13px;margin-bottom:5px;color:#26354f}
 input,select,textarea{width:100%;padding:9px 12px;border:1px solid #a9c6dc;border-radius:var(--r2);font:inherit;background:#fff;color:var(--ink)}
-input:focus,select:focus,textarea:focus{outline:3px solid rgba(56,176,232,.45);border-color:var(--blue)}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--blue);background:#fbfdff;box-shadow:0 0 0 1px var(--blue),0 6px 16px rgba(11,106,168,.16)}
 .row{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:14px;align-items:end}
 .hint{color:var(--mut);font-size:12.5px;margin-top:4px}
 .btn{display:inline-block;background:var(--blue);color:#fff;border:1px solid var(--blue);border-radius:var(--r2);padding:8px 18px;font:inherit;font-weight:700;cursor:pointer;text-decoration:none}
@@ -53,7 +53,7 @@ th,td{padding:11px 13px;border-bottom:1px solid var(--line);text-align:left;vert
 th{background:var(--blue);color:#fff;font-size:13px;font-weight:700;white-space:nowrap;border-bottom:0}
 tr:hover td{background:#f3f9fd}
 tr:last-child td{border-bottom:0}
-.tw{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);background:#fff;box-shadow:0 2px 8px rgba(7,80,127,.06)}
+.tw{overflow-x:auto;overflow-y:hidden;border:1px solid var(--line);border-radius:var(--r);background:#fff;box-shadow:0 2px 8px rgba(7,80,127,.06)}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .tag{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:700;background:var(--blue-l);color:var(--blue-d)}
 .tag.ok{background:var(--okbg);color:var(--ok)}.tag.bad{background:var(--errbg);color:var(--err)}.tag.warn{background:var(--warnbg);color:var(--warn)}
@@ -71,7 +71,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .right{margin-left:auto}.inline{display:inline}
 
 /* ---- halaman login: foto sekolah terkunci (tidak ikut tergulir). Atur posisi vertikal foto lewat --foto-y: 0% = paling atas, 100% = paling bawah ---- */
-body:not(:has(nav.menu)){min-height:100vh;background:linear-gradient(180deg,rgba(11,106,168,.28),rgba(4,55,90,.58)),url("img/sekolah.jpg") 50% var(--foto-y,32%)/cover no-repeat fixed,#04375a}
+body:not(:has(nav.menu)){min-height:100vh;background:#04375a}
+body:not(:has(nav.menu))::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(11,106,168,.28),rgba(4,55,90,.58)),url("img/sekolah.jpg") 50% var(--foto-y,32%)/cover no-repeat;animation:zoompelan 28s ease-in-out infinite alternate}
 body:not(:has(nav.menu)) main{min-height:100vh;padding:16px;display:flex;align-items:center;justify-content:center}
 .login{width:100%;max-width:410px;margin:0}
 .login.card{background:rgba(255,255,255,.97);border:0;box-shadow:0 18px 48px rgba(4,40,70,.35);margin-bottom:0}
@@ -87,4 +88,51 @@ body:not(:has(nav.menu)) main{min-height:100vh;padding:16px;display:flex;align-i
  main{padding:22px 14px 56px}
  h1{font-size:24px}
 }
+/* ================= ANIMASI (halus; otomatis mati bila perangkat meminta gerak dikurangi) ================= */
+@keyframes naik{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes pudar{from{opacity:0}to{opacity:1}}
+@keyframes muncul{from{opacity:0;transform:translateY(16px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes turun{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+@keyframes logomasuk{0%{opacity:0;transform:scale(.55) rotate(-8deg)}60%{opacity:1;transform:scale(1.08) rotate(2deg)}100%{opacity:1;transform:none}}
+@keyframes zoompelan{from{transform:scale(1)}to{transform:scale(1.07)}}
+
+/* isi halaman masuk berurutan */
+main>*{animation:naik .5s cubic-bezier(.2,.7,.2,1) backwards}
+main>*:nth-child(2){animation-delay:.06s}main>*:nth-child(3){animation-delay:.12s}main>*:nth-child(4){animation-delay:.18s}
+main>*:nth-child(5){animation-delay:.24s}main>*:nth-child(n+6){animation-delay:.3s}
+
+/* kartu statistik: muncul satu per satu, naik sedikit saat disentuh */
+.stat{animation:muncul .55s cubic-bezier(.2,.8,.2,1) backwards;transition:transform .22s ease,box-shadow .22s ease}
+.stat:nth-child(1){animation-delay:.08s}.stat:nth-child(2){animation-delay:.14s}.stat:nth-child(3){animation-delay:.20s}.stat:nth-child(4){animation-delay:.26s}
+.stat:nth-child(5){animation-delay:.32s}.stat:nth-child(6){animation-delay:.38s}.stat:nth-child(7){animation-delay:.44s}.stat:nth-child(n+8){animation-delay:.5s}
+.stat:hover{transform:translateY(-4px);box-shadow:inset 0 0 0 1px var(--blue-m),0 10px 22px rgba(7,80,127,.16)}
+
+/* baris tabel masuk bergantian */
+table tr:not(:first-child){animation:pudar .4s ease backwards}
+table tr:nth-child(2){animation-delay:.05s}table tr:nth-child(3){animation-delay:.09s}table tr:nth-child(4){animation-delay:.13s}
+table tr:nth-child(5){animation-delay:.17s}table tr:nth-child(6){animation-delay:.21s}table tr:nth-child(7){animation-delay:.25s}
+table tr:nth-child(8){animation-delay:.29s}table tr:nth-child(9){animation-delay:.33s}table tr:nth-child(n+10){animation-delay:.37s}
+td{transition:background-color .18s ease}
+
+/* menu, tombol, form */
+nav.menu a{transition:background-color .2s ease,color .2s ease,transform .2s ease}
+nav.menu a:hover{transform:translateY(-1px)}
+nav.menu a.on{animation:pudar .4s ease backwards}
+.btn{transition:background-color .2s ease,border-color .2s ease,transform .15s ease,box-shadow .2s ease}
+.btn:hover{transform:translateY(-1px);box-shadow:0 6px 14px rgba(7,80,127,.28)}
+.btn:active{transform:translateY(0) scale(.97);box-shadow:none}
+input,select,textarea{transition:border-color .18s ease,box-shadow .18s ease,background-color .18s ease}
+.tag{transition:transform .15s ease}.tag:hover{transform:scale(1.06)}
+.flash{animation:turun .4s ease backwards}
+header.top{animation:turun .45s ease backwards}
+
+/* halaman login */
+.login.card{animation:muncul .7s cubic-bezier(.2,.8,.2,1) .1s backwards}
+.login-logo{animation:logomasuk .9s cubic-bezier(.3,1.3,.5,1) .3s backwards}
+.login h1,.login .hint,.login label,.login input,.login .btn{animation:naik .5s ease backwards}
+.login h1{animation-delay:.45s}.login .hint{animation-delay:.52s}.login label:nth-of-type(1),.login input:nth-of-type(1){animation-delay:.6s}
+.login label:nth-of-type(2),.login input:nth-of-type(2){animation-delay:.68s}.login .btn{animation-delay:.76s}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
 @media print{header.top,nav.menu,.noprint,.btn,.bar{display:none!important}body{background:#fff}main{max-width:none;padding:0}.card{border:0;padding:0;box-shadow:none}}

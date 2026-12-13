@@ -3,7 +3,7 @@
 <form class="card row" method="post">{{ csrf() }}
 <div><label>Kode buku</label><input name="kode" data-scan placeholder="scan / ketik B_7_2026_1" required></div>
 <div><label>Kondisi baru</label><select name="kondisi">{% for k in KONDISI %}<option>{{ k }}</option>{% endfor %}</select></div>
-<div><label>Catatan</label><input name="catatan" placeholder="mis. cover sobek, edisi K13"></div>
+<div><label>Catatan</label><input name="catatan" placeholder="mis. cover sobek"></div>
 <div><button class="btn">Ubah kondisi</button></div></form>
 <form class="bar" method="get"><div><label>Tampilkan</label><select name="kondisi" onchange="this.form.submit()"><option value="">Semua tidak layak</option>{% for k in KONDISI %}<option {{ 'selected' if f==k }}>{{ k }}</option>{% endfor %}</select></div></form>
 {% if rows %}<div class="tw"><table><tr><th>Kode</th><th>Judul</th><th>Mapel</th><th>Kelas</th><th>Kondisi</th><th>Lokasi</th><th>Catatan</th><th>Aksi cepat</th></tr>

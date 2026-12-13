@@ -29,3 +29,13 @@ document.querySelectorAll('input[data-scan]').forEach(inp=>{
 });
 document.querySelectorAll('form[data-noenter] input[data-scan]').forEach(i=>i.addEventListener('keydown',e=>{
   if(e.key==='Enter'){e.preventDefault();const f=i.form;const next=[...f.elements].find((el,k)=>k>[...f.elements].indexOf(i)&&el.tagName==='INPUT'&&el.type!=='hidden'&&!el.value);next?next.focus():f.requestSubmit()}}));
+
+// Angka statistik di dashboard menghitung naik dari 0 (dilewati bila perangkat meminta gerak dikurangi)
+if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+  document.querySelectorAll('.stat b').forEach(el=>{
+    const n=parseInt(el.textContent.replace(/\D/g,''),10);
+    if(!Number.isFinite(n)||n<=0||String(n)!==el.textContent.trim())return;
+    const t0=performance.now()+250,dur=900;el.textContent='0';
+    (function tick(now){const k=Math.min(Math.max((now-t0)/dur,0),1);el.textContent=Math.round(n*(1-Math.pow(1-k,3)));if(k<1)requestAnimationFrame(tick)})(performance.now());
+  });
+}
