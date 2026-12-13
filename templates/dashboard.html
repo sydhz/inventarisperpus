@@ -1,18 +1,110 @@
-{% extends "base.html" %}{% block body %}<h1>Dashboard</h1>
-<div class="grid g4">
-<div class="stat"><b>{{ s.total }}</b><span>Total eksemplar</span></div>
-<div class="stat"><b>{{ s.layak or 0 }}</b><span>Kondisi layak</span></div>
-<div class="stat"><b>{{ dipinjam }}</b><span>Sedang dipinjam</span></div>
-<div class="stat warn"><b>{{ s.rusak or 0 }}</b><span>Rusak</span></div>
-<div class="stat warn"><b>{{ s.usulan or 0 }}</b><span>Usulan penghapusan</span></div>
-<div class="stat bad"><b>{{ s.hilang or 0 }}</b><span>Hilang</span></div>
-<div class="stat bad"><b>{{ diblokir }}</b><span>Peminjam diblokir</span></div>
-<div class="stat bad"><b>{{ telat|length }}</b><span>Novel terlambat</span></div></div>
-<h2>Novel/buku umum terlambat</h2>
+{% extends "base.html" %}
+{% block title %}Dashboard · Inventaris Perpustakaan{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">{% endblock %}
+{% block body %}
+{% macro ico(n) %}<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{% if n=='buku' %}<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/>
+{% elif n=='layak' %}<path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="m9 12 2 2 4-4"/>
+{% elif n=='pinjam' %}<path d="M7 7h11l-3-3"/><path d="M17 17H6l3 3"/>
+{% elif n=='rusak' %}<path d="M14.7 6.3a4 4 0 0 0-5 5L4 17l3 3 5.7-5.7a4 4 0 0 0 5-5l-2.4 2.4-2.6-.6-.6-2.6z"/>
+{% elif n=='usul' %}<path d="M4 7h16"/><path d="M6 7v12a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7"/><path d="M9 7V4h6v3"/><path d="M10 11v5M14 11v5"/>
+{% elif n=='hilang' %}<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.6 2.6 0 1 1 3.6 2.4c-.7.4-1.1.9-1.1 1.6"/><path d="M12 17h.01"/>
+{% elif n=='blok' %}<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>
+{% elif n=='jam' %}<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+{% endif %}</svg>{% endmacro %}
+
+{% set total = s.total or 0 %}
+{% set layak = s.layak or 0 %}{% set rusak = s.rusak or 0 %}{% set usulan = s.usulan or 0 %}{% set hilang = s.hilang or 0 %}
+{% set lain = total - layak - rusak - usulan - hilang %}
+{% set pct = ((layak * 100 / total)|round|int) if total else 0 %}
+
+<div class="dash">
+
+<section class="dash-hero">
+  <div class="hero-text">
+    <span class="live"><i></i>SISTEM AKTIF</span>
+    <h1>Dashboard</h1>
+    <p class="hero-sub">Pantauan inventaris, peminjaman, dan kondisi koleksi perpustakaan.</p>
+    <p class="clock" id="clock" aria-live="off">&nbsp;</p>
+    <div class="hero-act">
+      <a class="dbtn gold" href="{{ url_for('buku_tambah') }}">+ Buku baru</a>
+      <a class="dbtn" href="{{ url_for('pinjam') }}">Peminjaman</a>
+      <a class="dbtn" href="{{ url_for('kembali') }}">Pengembalian</a>
+    </div>
+  </div>
+  <div class="gauge" style="--p:{{ pct }}" role="img" aria-label="{{ pct }} persen eksemplar berkondisi layak">
+    <svg viewBox="0 0 132 132" aria-hidden="true">
+      <defs><linearGradient id="gr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38b0e8"/><stop offset="1" stop-color="#bff0ff"/></linearGradient></defs>
+      <circle class="g-track" cx="66" cy="66" r="52"/>
+      <circle class="g-tick" cx="66" cy="66" r="60"/>
+      <circle class="g-val" cx="66" cy="66" r="52"/>
+    </svg>
+    <div class="g-mid"><b>{{ pct }}<small>%</small></b><span>kondisi layak</span></div>
+  </div>
+</section>
+
+<h2 class="sec"><span>Ringkasan koleksi</span></h2>
+<div class="kpis">
+  <div class="kpi"><span class="ic">{{ ico('buku') }}</span><b>{{ total }}</b><span class="lb">Total eksemplar</span></div>
+  <div class="kpi"><span class="ic">{{ ico('layak') }}</span><b>{{ layak }}</b><span class="lb">Kondisi layak</span></div>
+  <div class="kpi t-sky"><span class="ic">{{ ico('pinjam') }}</span><b>{{ dipinjam }}</b><span class="lb">Sedang dipinjam</span></div>
+</div>
+
+<h2 class="sec"><span>Perlu perhatian</span></h2>
+<div class="kpis">
+  <div class="kpi t-warn"><span class="ic">{{ ico('rusak') }}</span><b>{{ rusak }}</b><span class="lb">Rusak</span></div>
+  <div class="kpi t-usul"><span class="ic">{{ ico('usul') }}</span><b>{{ usulan }}</b><span class="lb">Usulan penghapusan</span></div>
+  <div class="kpi t-bad"><span class="ic">{{ ico('hilang') }}</span><b>{{ hilang }}</b><span class="lb">Hilang</span></div>
+  <div class="kpi t-bad"><span class="ic">{{ ico('blok') }}</span><b>{{ diblokir }}</b><span class="lb">Peminjam diblokir</span></div>
+  <div class="kpi t-bad"><span class="ic">{{ ico('jam') }}</span><b>{{ telat|length }}</b><span class="lb">Novel terlambat</span></div>
+</div>
+
+<div class="dash-cols">
+  <section class="panel">
+    <h3>Komposisi kondisi</h3>
+    {% if total %}
+    <div class="seg" role="img" aria-label="Komposisi kondisi eksemplar">
+      {% if layak %}<i class="c-ok" style="width:{{ layak*100/total }}%"></i>{% endif %}
+      {% if rusak %}<i class="c-warn" style="width:{{ rusak*100/total }}%"></i>{% endif %}
+      {% if usulan %}<i class="c-usul" style="width:{{ usulan*100/total }}%"></i>{% endif %}
+      {% if hilang %}<i class="c-bad" style="width:{{ hilang*100/total }}%"></i>{% endif %}
+      {% if lain>0 %}<i class="c-lain" style="width:{{ lain*100/total }}%"></i>{% endif %}
+    </div>
+    <ul class="legend">
+      <li><i class="c-ok"></i>Layak<b>{{ layak }}</b><em>{{ (layak*100/total)|round|int }}%</em></li>
+      <li><i class="c-warn"></i>Rusak<b>{{ rusak }}</b><em>{{ (rusak*100/total)|round|int }}%</em></li>
+      <li><i class="c-usul"></i>Usulan penghapusan<b>{{ usulan }}</b><em>{{ (usulan*100/total)|round|int }}%</em></li>
+      <li><i class="c-bad"></i>Hilang<b>{{ hilang }}</b><em>{{ (hilang*100/total)|round|int }}%</em></li>
+      {% if lain>0 %}<li><i class="c-lain"></i>Lainnya<b>{{ lain }}</b><em>{{ (lain*100/total)|round|int }}%</em></li>{% endif %}
+    </ul>
+    {% else %}<p class="muted">Belum ada data eksemplar.</p>{% endif %}
+  </section>
+
+  <section class="panel">
+    <h3>Eksemplar per tingkat kelas</h3>
+    {% set mx = (per_kelas|map(attribute='n')|list|max) if per_kelas else 1 %}
+    {% if not mx %}{% set mx = 1 %}{% endif %}
+    <div class="bars">
+    {% for k in per_kelas %}
+      <div class="bar-row"><span class="bl">{{ 'Kelas '~k.kelas if k.kelas!='-' else 'Novel / Umum' }}</span>
+        <span class="bt"><i style="width:{{ k.n*100/mx }}%"></i></span><b>{{ k.n }}</b></div>
+    {% else %}<p class="muted">Belum ada data.</p>{% endfor %}
+    </div>
+  </section>
+</div>
+
+<h2 class="sec"><span>Novel/buku umum terlambat</span>{% if telat %}<em class="badge">{{ telat|length }}</em>{% endif %}</h2>
 {% if telat %}<div class="tw"><table><tr><th>Kode</th><th>Judul</th><th>Peminjam</th><th>Jatuh tempo</th><th class="n">Telat</th><th class="n">Denda berjalan</th></tr>
-{% for t in telat %}<tr><td>{{ t.kode }}</td><td>{{ t.judul }}</td><td>{{ t.nama }} ({{ t.rombel or 'Guru' }})</td><td>{{ tgl_id(t.jatuh_tempo) }}</td><td class="n">{{ t.hari }} hari</td><td class="n">{{ rupiah(t.hari*DENDA) }}</td></tr>{% endfor %}</table></div>
-{% else %}<div class="card empty">Tidak ada keterlambatan 🎉</div>{% endif %}
-<h2>Eksemplar per tingkat kelas</h2>
-<div class="grid g4">{% for k in per_kelas %}<div class="stat"><b>{{ k.n }}</b><span>{{ 'Kelas '~k.kelas if k.kelas!='-' else 'Novel / Umum' }}</span></div>{% endfor %}</div>
-<p style="margin-top:18px"><a class="btn" href="{{ url_for('buku_tambah') }}">+ Buku baru</a> <a class="btn sec" href="{{ url_for('pinjam') }}">Peminjaman</a> <a class="btn sec" href="{{ url_for('kembali') }}">Pengembalian</a></p>
+{% for t in telat %}<tr><td class="kode">{{ t.kode }}</td><td>{{ t.judul }}</td><td>{{ t.nama }} ({{ t.rombel or 'Guru' }})</td><td>{{ tgl_id(t.jatuh_tempo) }}</td><td class="n"><span class="late">{{ t.hari }} hari</span></td><td class="n">{{ rupiah(t.hari*DENDA) }}</td></tr>{% endfor %}</table></div>
+{% else %}<div class="panel ok-empty"><span class="ic">{{ ico('layak') }}</span>Tidak ada keterlambatan 🎉</div>{% endif %}
+
+</div>
 {% endblock %}
+{% block script %}<script>
+// Jam & tanggal di banner (zona waktu perangkat)
+(function(){const el=document.getElementById('clock');if(!el)return;
+const f=new Intl.DateTimeFormat('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const t=new Intl.DateTimeFormat('id-ID',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+function up(){const d=new Date();el.textContent=f.format(d)+'  ·  '+t.format(d).replace(/\./g,':')}
+up();setInterval(up,1000)})();
+</script>{% endblock %}

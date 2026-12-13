@@ -32,7 +32,7 @@ document.querySelectorAll('form[data-noenter] input[data-scan]').forEach(i=>i.ad
 
 // Angka statistik di dashboard menghitung naik dari 0 (dilewati bila perangkat meminta gerak dikurangi)
 if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
-  document.querySelectorAll('.stat b').forEach(el=>{
+  document.querySelectorAll('.stat b,.kpi b').forEach(el=>{
     const n=parseInt(el.textContent.replace(/\D/g,''),10);
     if(!Number.isFinite(n)||n<=0||String(n)!==el.textContent.trim())return;
     const t0=performance.now()+250,dur=900;el.textContent='0';
