@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block title %}Masuk{% endblock %}{% block body %}
-<div class="card login"><h1>Perpustakaan Sekolah</h1><p class="hint">Masuk sebagai Admin (pustakawan/kepala perpustakaan) atau Siswa.</p>
+<div class="card login"><img class="login-logo" src="{{ url_for('static', filename='img/logo.png') }}" alt="Logo SMPN 2 Cilawu"><h1>Perpustakaan Sekolah</h1><p class="hint">Masuk sebagai Admin (pustakawan/kepala perpustakaan) atau Siswa.</p>
 <form method="post">{% from "macros.html" import csrf with context %}{{ csrf() }}
 <div style="margin-bottom:12px"><label>Nama pengguna</label><input name="username" autofocus required></div>
 <div style="margin-bottom:14px"><label>Kata sandi</label><input name="password" type="password" required></div>

@@ -1,46 +1,90 @@
-:root{--blue:#0b4f9e;--blue-d:#083a75;--blue-l:#e8f1fb;--line:#d5dfec;--bg:#f4f7fb;--ink:#17233a;--mut:#5b6b85;
---ok:#1b7f4b;--okbg:#e6f5ec;--err:#b3261e;--errbg:#fdecea;--warn:#8a5a00;--warnbg:#fff4d6}
+/* ===== Warna utama: biru gedung & logo SMPN 2 Cilawu (ubah di sini bila perlu) ===== */
+:root{--logo-h:42px;--blue:#0b6aa8;--blue-d:#07507f;--blue-xd:#04375a;--blue-l:#e3f2fb;--blue-m:#bde0f4;--sky:#38b0e8;--gold:#f5c400;
+--line:#d3e4f0;--bg:#eff7fc;--ink:#11263a;--mut:#55708a;
+--ok:#1b7f4b;--okbg:#e6f5ec;--err:#b3261e;--errbg:#fdecea;--warn:#8a5a00;--warnbg:#fff3d0;
+--r:16px;--r2:10px}
 *{box-sizing:border-box}
-body{margin:0;font:15px/1.5 system-ui,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+body{margin:0;font:15px/1.55 system-ui,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
 a{color:var(--blue)}
-header.top{background:var(--blue);color:#fff;display:flex;align-items:center;gap:16px;padding:10px 20px;flex-wrap:wrap}
-header.top .brand{font-weight:700;font-size:17px;color:#fff;text-decoration:none}
-header.top .who{margin-left:auto;font-size:13px;display:flex;gap:10px;align-items:center}
-nav.menu{background:var(--blue-d);display:flex;flex-wrap:wrap;padding:0 14px}
-nav.menu a{color:#cfe0f6;text-decoration:none;padding:10px 12px;font-size:14px;border-bottom:3px solid transparent}
-nav.menu a:hover{color:#fff}nav.menu a.on{color:#fff;border-color:#7db4f5}
-main{max-width:1180px;margin:0 auto;padding:22px 16px 60px}
-h1{font-size:22px;margin:0 0 16px;color:var(--blue-d)}h2{font-size:17px;margin:24px 0 10px;color:var(--blue-d)}
-.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
-.grid{display:grid;gap:12px}.g4{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+
+/* ---- header ---- */
+header.top{background:var(--blue);color:#fff;display:flex;align-items:center;gap:16px;padding:0 max(24px,calc((100% - 1180px)/2 + 24px));min-height:72px;border-bottom:4px solid var(--gold)}
+header.top .brand{font-weight:800;font-size:19px;color:#fff;text-decoration:none;display:flex;align-items:center;letter-spacing:.1px}
+header.top .brand .logo{height:var(--logo-h);width:auto;margin-right:14px;flex:none;filter:drop-shadow(0 1px 3px rgba(0,0,0,.4))}
+header.top .who{margin-left:auto;font-size:13.5px;display:flex;gap:12px;align-items:center;color:#e3f2fb}
+
+/* ---- menu atas (tab bentuk pil) ---- */
+nav.menu{background:#fff;display:flex;gap:6px;padding:10px max(24px,calc((100% - 1180px)/2 + 24px));overflow-x:auto;position:sticky;top:0;z-index:10;border-bottom:1px solid var(--line);box-shadow:0 4px 14px rgba(7,80,127,.07)}
+nav.menu a{color:var(--blue-d);text-decoration:none;padding:7px 15px;font-size:14.5px;font-weight:600;border-radius:99px;white-space:nowrap}
+nav.menu a:hover{background:var(--blue-l)}
+nav.menu a.on{background:var(--blue);color:#fff}
+main{max-width:1180px;margin:0 auto;padding:30px 24px 64px}
+
+/* ---- judul ---- */
+h1{font-size:28px;font-weight:800;line-height:1.2;margin:0 0 20px;color:var(--blue-xd);letter-spacing:-.3px}
+h2{font-size:18px;font-weight:700;margin:30px 0 12px;color:var(--blue-d)}
+
+/* ---- kartu & statistik ---- */
+.card{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:20px;margin-bottom:18px;box-shadow:0 2px 8px rgba(7,80,127,.06)}
+.grid{display:grid;gap:14px}.g4{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
 .g2{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
-.stat{background:#fff;border:1px solid var(--line);border-left:5px solid var(--blue);border-radius:8px;padding:12px 14px}
-.stat b{display:block;font-size:26px;color:var(--blue-d)}.stat span{color:var(--mut);font-size:13px}
-.stat.warn{border-left-color:#d99a00}.stat.bad{border-left-color:var(--err)}
-label{display:block;font-weight:600;font-size:13px;margin-bottom:4px}
-input,select,textarea{width:100%;padding:8px 10px;border:1px solid #b9c7da;border-radius:6px;font:inherit;background:#fff}
-input:focus,select:focus,textarea:focus{outline:2px solid #7db4f5;border-color:var(--blue)}
-.row{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:12px;align-items:end}
-.hint{color:var(--mut);font-size:12.5px;margin-top:3px}
-.btn{display:inline-block;background:var(--blue);color:#fff;border:0;border-radius:6px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none}
-.btn:hover{background:var(--blue-d)}.btn.sec{background:#fff;color:var(--blue);border:1px solid var(--blue)}
-.btn.sm{padding:4px 9px;font-size:13px}.btn.red{background:var(--err)}.btn.amber{background:#b97800}
-.btn.ghost{background:transparent;color:#fff;border:1px solid #9fc3ee}
+.stat{background:var(--blue-l);border-radius:var(--r);padding:16px 18px;border:0;box-shadow:inset 0 0 0 1px var(--blue-m)}
+.stat b{display:block;font-size:34px;font-weight:800;line-height:1.1;color:var(--blue-d);font-variant-numeric:tabular-nums}
+.stat span{color:var(--mut);font-size:13.5px}
+.stat.warn{background:var(--warnbg);box-shadow:inset 0 0 0 1px #f0d98a}.stat.warn b{color:var(--warn)}
+.stat.bad{background:var(--errbg);box-shadow:inset 0 0 0 1px #f1b5b0}.stat.bad b{color:var(--err)}
+
+/* ---- form ---- */
+label{display:block;font-weight:600;font-size:13px;margin-bottom:5px;color:#26354f}
+input,select,textarea{width:100%;padding:9px 12px;border:1px solid #a9c6dc;border-radius:var(--r2);font:inherit;background:#fff;color:var(--ink)}
+input:focus,select:focus,textarea:focus{outline:3px solid rgba(56,176,232,.45);border-color:var(--blue)}
+.row{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:14px;align-items:end}
+.hint{color:var(--mut);font-size:12.5px;margin-top:4px}
+.btn{display:inline-block;background:var(--blue);color:#fff;border:1px solid var(--blue);border-radius:var(--r2);padding:8px 18px;font:inherit;font-weight:700;cursor:pointer;text-decoration:none}
+.btn:hover{background:var(--blue-d);border-color:var(--blue-d)}
+.btn.sec{background:#fff;color:var(--blue);border-color:var(--blue)}.btn.sec:hover{background:var(--blue-l)}
+.btn.sm{padding:4px 11px;font-size:13px}.btn.red{background:var(--err);border-color:var(--err)}.btn.amber{background:#b97800;border-color:#b97800}
+.btn.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.55)}.btn.ghost:hover{background:rgba(255,255,255,.16)}
+
+/* ---- tabel ---- */
 table{width:100%;border-collapse:collapse;background:#fff;font-size:14px}
-th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-th{background:var(--blue-l);color:var(--blue-d);font-size:13px;white-space:nowrap}
-.tw{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
-td.n,th.n{text-align:right}
-.tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;font-weight:600;background:var(--blue-l);color:var(--blue-d)}
+th,td{padding:11px 13px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{background:var(--blue);color:#fff;font-size:13px;font-weight:700;white-space:nowrap;border-bottom:0}
+tr:hover td{background:#f3f9fd}
+tr:last-child td{border-bottom:0}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);background:#fff;box-shadow:0 2px 8px rgba(7,80,127,.06)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:700;background:var(--blue-l);color:var(--blue-d)}
 .tag.ok{background:var(--okbg);color:var(--ok)}.tag.bad{background:var(--errbg);color:var(--err)}.tag.warn{background:var(--warnbg);color:var(--warn)}
-.flash{padding:10px 14px;border-radius:8px;margin-bottom:12px;border:1px solid}
+
+/* ---- komponen lain ---- */
+.flash{padding:11px 16px;border-radius:var(--r2);margin-bottom:14px;border:1px solid}
 .flash.ok{background:var(--okbg);border-color:#a8d9bc;color:#12623a}
 .flash.error{background:var(--errbg);border-color:#f1b5b0;color:var(--err)}
-.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:14px}.bar>div{flex:1 1 150px}.bar .fit{flex:0 0 auto}
-.pager{display:flex;gap:10px;align-items:center;margin-top:12px;color:var(--mut)}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:16px}.bar>div{flex:1 1 150px}.bar .fit{flex:0 0 auto}
+.pager{display:flex;gap:10px;align-items:center;margin-top:14px;color:var(--mut)}
 .scanwrap{position:relative}.scanwrap button{position:absolute;right:4px;top:4px;padding:3px 8px;font-size:12px}
-#cam{display:none;margin-top:8px}#cam video{width:100%;max-width:360px;border-radius:8px;background:#000}
-.preview{margin-top:10px;padding:10px 12px;border-radius:8px;background:var(--blue-l);display:none}
-.login{max-width:380px;margin:9vh auto}.empty{padding:22px;text-align:center;color:var(--mut)}
+#cam{display:none;margin-top:8px}#cam video{width:100%;max-width:360px;border-radius:var(--r2);background:#000}
+.preview{margin-top:10px;padding:11px 13px;border-radius:var(--r2);background:var(--blue-l);display:none}
+.empty{padding:24px;text-align:center;color:var(--mut)}
 .right{margin-left:auto}.inline{display:inline}
-@media print{header.top,nav.menu,.noprint,.btn,.bar{display:none!important}body{background:#fff}main{max-width:none;padding:0}.card{border:0;padding:0}}
+
+/* ---- halaman login: foto sekolah terkunci (tidak ikut tergulir). Atur posisi vertikal foto lewat --foto-y: 0% = paling atas, 100% = paling bawah ---- */
+body:not(:has(nav.menu)){min-height:100vh;background:linear-gradient(180deg,rgba(11,106,168,.28),rgba(4,55,90,.58)),url("img/sekolah.jpg") 50% var(--foto-y,32%)/cover no-repeat fixed,#04375a}
+body:not(:has(nav.menu)) main{min-height:100vh;padding:16px;display:flex;align-items:center;justify-content:center}
+.login{width:100%;max-width:410px;margin:0}
+.login.card{background:rgba(255,255,255,.97);border:0;box-shadow:0 18px 48px rgba(4,40,70,.35);margin-bottom:0}
+.login-logo{display:block;height:92px;width:auto;margin:0 auto 12px}
+.login h1{margin-bottom:8px;text-align:center}
+.login .hint{text-align:center}
+
+@media (max-width:720px){
+ header.top{padding:0 14px;height:auto;min-height:60px;padding-block:8px}
+ header.top .brand{font-size:16px}
+ header.top .brand .logo{height:40px;margin-right:10px}
+ nav.menu{padding:8px 10px}
+ main{padding:22px 14px 56px}
+ h1{font-size:24px}
+}
+@media print{header.top,nav.menu,.noprint,.btn,.bar{display:none!important}body{background:#fff}main{max-width:none;padding:0}.card{border:0;padding:0;box-shadow:none}}

@@ -975,7 +975,8 @@ def kembali():
         if not ctx:
             return redirect(url_for("kembali"))
 
-    aktif = q("""SELECT dp.id_detail AS id, p.tanggal_jatuh_tempo AS jatuh_tempo,
+    aktif = q("""SELECT dp.id_detail AS id, p.jenis_peminjaman AS jenis,
+                    p.tanggal_peminjaman AS tgl_pinjam, p.tanggal_jatuh_tempo AS jatuh_tempo,
                     e.kode_eksemplar AS kode, b.judul_buku AS judul,
                     a.nama_anggota AS nama, r.nama_rombel AS rombel
                  FROM detail_peminjaman dp

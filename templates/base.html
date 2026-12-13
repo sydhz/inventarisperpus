@@ -1,10 +1,11 @@
 <!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block title %}Inventaris Perpustakaan{% endblock %}</title>
+<link rel="icon" type="image/png" href="{{ url_for('static', filename='img/logo.png') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
 <body>
 {% if user %}
-<header class="top"><a class="brand" href="{{ url_for('index') }}">Inventaris Perpustakaan SMP</a>
+<header class="top"><a class="brand" href="{{ url_for('index') }}"><img class="logo" src="{{ url_for('static', filename='img/logo.png') }}" alt="Logo SMPN 2 Cilawu">Inventaris Perpustakaan SMP</a>
  <div class="who">{{ user.nama }} ({{ 'Admin' if user.role=='admin' else 'Siswa' }})
  <form method="post" action="{{ url_for('logout') }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn sm ghost">Keluar</button></form></div></header>
 {% set ep = request.endpoint %}
