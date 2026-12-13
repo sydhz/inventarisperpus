@@ -9,7 +9,7 @@ a{color:var(--blue)}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 
 /* ---- header ---- */
-header.top{background:var(--blue);color:#fff;display:flex;align-items:center;gap:16px;padding:0 max(24px,calc((100% - 1180px)/2 + 24px));min-height:72px;border-bottom:4px solid var(--gold)}
+header.top{background:var(--blue);color:#fff;display:flex;align-items:center;gap:16px;padding:0 max(24px,calc((100% - 1180px)/2 + 24px));min-height:66px;border-bottom:4px solid var(--gold)}
 header.top .brand{cursor:default;user-select:none;-webkit-user-select:none;font-weight:800;font-size:19px;color:#fff;text-decoration:none;display:flex;align-items:center;letter-spacing:.1px}
 header.top .brand .logo{pointer-events:none;-webkit-user-drag:none;height:var(--logo-h);width:auto;margin-right:14px;flex:none;filter:drop-shadow(0 1px 3px rgba(0,0,0,.4))}
 header.top .who{margin-left:auto;font-size:13.5px;display:flex;gap:12px;align-items:center;color:#e3f2fb}
@@ -72,7 +72,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 
 /* ---- halaman login: foto sekolah terkunci (tidak ikut tergulir). Atur posisi vertikal foto lewat --foto-y: 0% = paling atas, 100% = paling bawah ---- */
 body:not(:has(nav.menu)){min-height:100vh;background:#04375a}
-body:not(:has(nav.menu))::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(11,106,168,.28),rgba(4,55,90,.58)),url("img/sekolah.jpg") 50% var(--foto-y,32%)/cover no-repeat;animation:zoompelan 28s ease-in-out infinite alternate}
+body:not(:has(nav.menu))::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(11,106,168,.28),rgba(4,55,90,.58)),url("img/sekolah.jpg") 50% var(--foto-y,32%)/cover no-repeat}
 body:not(:has(nav.menu)) main{min-height:100vh;padding:16px;display:flex;align-items:center;justify-content:center}
 .login{width:100%;max-width:410px;margin:0}
 .login.card{background:rgba(255,255,255,.97);border:0;box-shadow:0 18px 48px rgba(4,40,70,.35);margin-bottom:0}
@@ -83,7 +83,7 @@ body:not(:has(nav.menu)) main{min-height:100vh;padding:16px;display:flex;align-i
 @media (max-width:720px){
  header.top{padding:0 14px;height:auto;min-height:60px;padding-block:8px}
  header.top .brand{font-size:16px}
- header.top .brand .logo{height:40px;margin-right:10px}
+ header.top .brand .logo{margin-right:10px}
  nav.menu{padding:8px 10px}
  main{padding:22px 14px 56px}
  h1{font-size:24px}
@@ -94,7 +94,6 @@ body:not(:has(nav.menu)) main{min-height:100vh;padding:16px;display:flex;align-i
 @keyframes muncul{from{opacity:0;transform:translateY(16px) scale(.96)}to{opacity:1;transform:none}}
 @keyframes turun{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
 @keyframes logomasuk{0%{opacity:0;transform:scale(.55) rotate(-8deg)}60%{opacity:1;transform:scale(1.08) rotate(2deg)}100%{opacity:1;transform:none}}
-@keyframes zoompelan{from{transform:scale(1)}to{transform:scale(1.07)}}
 
 /* isi halaman masuk berurutan */
 main>*{animation:naik .5s cubic-bezier(.2,.7,.2,1) backwards}
