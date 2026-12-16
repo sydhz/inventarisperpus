@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% from "macros.html" import csrf with context %}{% block body %}<h1>Pengembalian Buku</h1>
 <form class="card" method="post" id="fk" data-noenter>{{ csrf() }}
-<div class="row"><div><label>Peminjam</label><input name="peminjam" list="dl" autocomplete="off" required value="{{ tukar.peminjam if tukar else '' }}"><datalist id="dl">{% for o in opsi %}<option value="{{ o }}">{% endfor %}</datalist></div>
+<div class="row"><div><label>Peminjam (NIS/NIP atau nama)</label><input name="peminjam" list="dl" autocomplete="off" required placeholder="ketik untuk mencari" value="{{ tukar.peminjam if tukar else '' }}"><datalist id="dl">{% for o in opsi %}<option value="{{ o }}">{% endfor %}</datalist></div>
 <div><label>Kode buku yang dikembalikan</label><input name="kode" id="kode" data-scan required placeholder="scan / ketik" value="{{ tukar.kode if tukar else '' }}"></div>
 <div><label>Tanggal kembali</label><input type="date" name="tgl" id="tgl" value="{{ tukar.tgl if tukar else today }}"></div><div><button class="btn">Proses</button></div></div>
 <div class="preview" id="pv"></div></form>
