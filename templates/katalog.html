@@ -9,8 +9,8 @@ const ids=['q','kelas','kategori','mapel'];
 const run=debounce(async()=>{
   const p=new URLSearchParams();ids.forEach(i=>{const v=document.getElementById(i).value.trim();if(v)p.set(i,v)});
   const d=await (await fetch('{{ url_for("api_katalog") }}?'+p)).json();
-  document.getElementById('out').innerHTML=d.length?'<div class="tw"><table><tr><th>Judul</th><th>Mapel</th><th>Kelas</th><th>Kategori</th><th class="n">Total</th><th class="n">Tersedia</th><th>Status</th></tr>'+
-  d.map(b=>'<tr><td>'+esc(b.judul)+'</td><td>'+esc(b.mapel)+'</td><td>'+(b.kelas||'-')+'</td><td>'+esc(b.kategori)+'</td><td class="n">'+b.total+'</td><td class="n">'+b.tersedia+'</td><td>'+
+  document.getElementById('out').innerHTML=d.length?'<div class="tw"><table><tr><th>Judul</th><th>Mapel</th><th class="n">Kelas</th><th class="n">Kategori</th><th class="n">Total</th><th class="n">Tersedia</th><th>Status</th></tr>'+
+  d.map(b=>'<tr><td>'+esc(b.judul)+'</td><td>'+esc(b.mapel)+'</td><td class="n">'+(b.kelas||'-')+'</td><td class="n">'+esc(b.kategori)+'</td><td class="n">'+b.total+'</td><td class="n">'+b.tersedia+'</td><td>'+
    (b.tersedia>0?'<span class="tag ok">Tersedia</span>':'<span class="tag bad">Habis dipinjam</span>')+'</td></tr>').join('')+'</table></div>':'<div class="card empty">Buku tidak ditemukan.</div>';
 },150);
 ids.forEach(i=>document.getElementById(i).addEventListener('input',run));run();
