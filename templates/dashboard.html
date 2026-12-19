@@ -31,7 +31,7 @@
       <a class="dbtn" href="{{ url_for('kembali') }}">Pengembalian</a>
     </div>
   </div>
-  <div class="gauge" style="--p:{{ pct }}" role="img" aria-label="{{ pct }} persen eksemplar berkondisi layak">
+  <div class="gauge" style="--p:{{ pct }}" role="img" aria-label="{{ pct }} persen buku berkondisi layak">
     <svg viewBox="0 0 132 132" aria-hidden="true">
       <defs><linearGradient id="gr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38b0e8"/><stop offset="1" stop-color="#bff0ff"/></linearGradient></defs>
       <circle class="g-track" cx="66" cy="66" r="52"/>
@@ -44,7 +44,7 @@
 
 <h2 class="sec"><span>Ringkasan koleksi</span></h2>
 <div class="kpis">
-  <div class="kpi"><span class="ic">{{ ico('buku') }}</span><b>{{ total }}</b><span class="lb">Total eksemplar</span></div>
+  <div class="kpi"><span class="ic">{{ ico('buku') }}</span><b>{{ total }}</b><span class="lb">Total buku</span></div>
   <div class="kpi"><span class="ic">{{ ico('layak') }}</span><b>{{ layak }}</b><span class="lb">Kondisi layak</span></div>
   <div class="kpi t-sky"><span class="ic">{{ ico('pinjam') }}</span><b>{{ dipinjam }}</b><span class="lb">Sedang dipinjam</span></div>
 </div>
@@ -62,7 +62,7 @@
   <section class="panel">
     <h3>Komposisi kondisi</h3>
     {% if total %}
-    <div class="seg" role="img" aria-label="Komposisi kondisi eksemplar">
+    <div class="seg" role="img" aria-label="Komposisi kondisi buku">
       {% if layak %}<i class="c-ok" style="width:{{ layak*100/total }}%"></i>{% endif %}
       {% if rusak %}<i class="c-warn" style="width:{{ rusak*100/total }}%"></i>{% endif %}
       {% if usulan %}<i class="c-usul" style="width:{{ usulan*100/total }}%"></i>{% endif %}
@@ -76,11 +76,11 @@
       <li><i class="c-bad"></i>Hilang<b>{{ hilang }}</b><em>{{ (hilang*100/total)|round|int }}%</em></li>
       {% if lain>0 %}<li><i class="c-lain"></i>Lainnya<b>{{ lain }}</b><em>{{ (lain*100/total)|round|int }}%</em></li>{% endif %}
     </ul>
-    {% else %}<p class="muted">Belum ada data eksemplar.</p>{% endif %}
+    {% else %}<p class="muted">Belum ada data buku.</p>{% endif %}
   </section>
 
   <section class="panel">
-    <h3>Eksemplar per tingkat kelas</h3>
+    <h3>Buku per tingkat kelas</h3>
     {% set mx = (per_kelas|map(attribute='n')|list|max) if per_kelas else 1 %}
     {% if not mx %}{% set mx = 1 %}{% endif %}
     <div class="bars">

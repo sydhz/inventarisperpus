@@ -1,7 +1,7 @@
 {% set ada_filter = af.q or af.rombel or af.jenis %}
 <form class="bar" method="get" action="{{ url_for(request.endpoint) }}#aktif">
 <div><label>Cari</label><input name="q" value="{{ af.q }}" placeholder="kode / judul / nama / NIS"></div>
-<div><label>Rombel</label><select name="rombel"><option value="">Semua</option>{% for r in rombels %}<option {{ 'selected' if af.rombel==r }}>{{ r }}</option>{% endfor %}<option value="guru" {{ 'selected' if af.rombel=='guru' }}>Guru</option></select></div>
+<div><label>Kelas</label><select name="rombel"><option value="">Semua</option>{% for r in rombels %}<option {{ 'selected' if af.rombel==r }}>{{ r }}</option>{% endfor %}<option value="guru" {{ 'selected' if af.rombel=='guru' }}>Guru</option></select></div>
 <div><label>Jenis</label><select name="jenis"><option value="">Semua</option>{% for j in ('Paket','Novel','Umum') %}<option {{ 'selected' if af.jenis==j }}>{{ j }}</option>{% endfor %}</select></div>
 <div class="fit"><button class="btn">Cari</button></div></form>
 {% if ada_filter %}<p class="hint">Hasil pencarian: {{ atotal }} pinjaman aktif{% if atotal > aktif|length %} (menampilkan {{ aktif|length }} teratas){% endif %}.</p>

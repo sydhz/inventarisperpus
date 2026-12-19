@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "macros.html" import csrf, pager, kondisi_tag with context %}{% block body %}
+{% extends "base.html" %}{% from "macros.html" import pager with context %}{% block body %}
 <h1>Inventaris Buku <a class="btn right sm" href="{{ url_for('buku_tambah') }}">+ Tambah buku</a></h1>
 <form class="bar" method="get">
 <div><label>Judul / kode</label><input name="q" value="{{ f.q }}" placeholder="mis. B_7_2026_1 atau IPS"></div>
@@ -7,10 +7,8 @@
 <div><label>Kategori</label><select name="kategori"><option value="">Semua</option>{% for k in KATEGORI %}<option {{ 'selected' if f.kategori==k }}>{{ k }}</option>{% endfor %}</select></div>
 <div><label>Kondisi</label><select name="kondisi"><option value="">Semua</option>{% for k in KONDISI %}<option {{ 'selected' if f.kondisi==k }}>{{ k }}</option>{% endfor %}</select></div>
 <div class="fit"><button class="btn">Cari</button></div></form>
-{% if rows %}<div class="tw"><table><tr><th>Kode</th><th>Judul</th><th>Mapel</th><th>Kelas</th><th>Kategori</th><th>Sumber</th><th>Masuk</th><th>Kondisi</th><th>Status</th><th>Lokasi</th><th></th></tr>
-{% for b in rows %}<tr><td><b>{{ b.kode }}</b></td><td>{{ b.judul }}</td><td>{{ b.mapel_nama }}</td><td>{{ b.kelas or '-' }}</td><td>{{ b.kategori }}</td><td>{{ b.sumber }}</td>
-<td>{% if b.bulan %}{{ BULAN[b.bulan] }} {% endif %}{{ b.tahun or '' }}</td><td>{{ kondisi_tag(b.kondisi) }}</td>
-<td>{% if b.dipinjam %}<span class="tag warn">Dipinjam</span>{% elif b.kondisi=='Layak' %}<span class="tag ok">Tersedia</span>{% else %}-{% endif %}</td><td>{{ b.lokasi }}</td>
-<td style="white-space:nowrap"><a class="btn sm sec" href="{{ url_for('buku_edit', bid=b.id) }}">Ubah</a>
-<form class="inline" method="post" action="{{ url_for('buku_hapus', bid=b.id) }}" onsubmit="return confirm('Hapus {{ b.kode }}?')">{{ csrf() }}<button class="btn sm red">Hapus</button></form></td></tr>{% endfor %}</table></div>
+{% if rows %}<div class="tw"><table><tr><th>Judul</th><th>Mapel</th><th class="n">Kelas</th><th>Kategori</th><th>Sumber</th><th class="n">Jumlah</th><th class="n">Tersedia</th><th class="n">Dipinjam</th><th class="n">Rusak/Hilang</th><th></th></tr>
+{% for b in rows %}<tr><td><b>{{ b.judul }}</b></td><td>{{ b.mapel_nama }}</td><td class="n">{{ b.kelas or '-' }}</td><td>{{ b.kategori }}</td><td>{{ b.sumber }}</td>
+<td class="n">{{ b.jumlah }}</td><td class="n">{{ b.tersedia }}</td><td class="n">{{ b.dipinjam }}</td><td class="n">{{ b.rusak_hilang }}</td>
+<td style="white-space:nowrap"><a class="btn sm sec" href="{{ url_for('buku_detail', idb=b.id) }}">Detail</a></td></tr>{% endfor %}</table></div>
 {{ pager(page, pages, total) }}{% else %}<div class="card empty">Belum ada data buku.</div>{% endif %}{% endblock %}
