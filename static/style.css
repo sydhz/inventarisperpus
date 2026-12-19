@@ -67,6 +67,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .preview{margin-top:10px;padding:11px 13px;border-radius:var(--r2);background:var(--blue-l);display:none}
 .empty{padding:24px;text-align:center;color:var(--mut)}
 .right{margin-left:auto}.inline{display:inline}
+/* sel tombol aksi cepat: jarak ke samping sama seperti tombol lain (hanya spasi), jarak ke baris bawah 5px */
+td.aksi{padding-bottom:6px}td.aksi form.inline{display:inline-block;margin:0 0 5px 0}
 
 /* ---- halaman login: foto sekolah terkunci (tidak ikut tergulir). Atur posisi vertikal foto lewat --foto-y: 0% = paling atas, 100% = paling bawah ---- */
 body:not(:has(nav.menu)){min-height:100vh;background:#04375a}
