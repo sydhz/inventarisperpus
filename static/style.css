@@ -177,7 +177,9 @@ header.top{animation:turun .45s ease backwards}
 .dash h2.sec{display:flex;align-items:center;gap:12px;margin:26px 0 12px;font:700 12px/1 var(--mono);letter-spacing:1.6px;text-transform:uppercase;color:var(--blue-d)}
 .dash h2.sec::before{content:"";width:9px;height:9px;border-radius:2px;background:var(--sky);box-shadow:0 0 10px var(--sky);transform:rotate(45deg)}
 .dash h2.sec::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--blue-m),transparent)}
-.badge{order:3;font:700 12px/1 var(--mono);padding:4px 9px;border-radius:99px;background:var(--errbg);color:var(--err);font-style:normal;box-shadow:inset 0 0 0 1px #f1b5b0}
+.badge{order:3;display:inline-block;box-sizing:border-box;min-width:26px;text-align:center;font:700 12px/1 var(--mono);letter-spacing:0;padding:6px 9px;border-radius:99px;background:var(--errbg);color:var(--err);font-style:normal;box-shadow:inset 0 0 0 1px #f1b5b0}
+/* Pusatkan angka tepat di tengah apa pun fontnya: pangkas ruang kosong atas/bawah teks sampai setinggi huruf kapital */
+@supports (text-box:trim-both cap alphabetic){.badge{text-box:trim-both cap alphabetic;padding-block:7.5px}}
 
 /* ---------- kartu KPI: panel HUD terang (putih, tetap bernuansa teknologi seperti banner) ----------
    Tanda siku di dua sudut, ikon berpendar halus, angka mono, strip tick di bawah.
