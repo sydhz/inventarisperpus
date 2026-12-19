@@ -6,7 +6,7 @@
 <div><label>Catatan</label><input name="catatan" placeholder="Contoh: cover sobek"></div>
 <div><button class="btn">Ubah kondisi</button></div></form>
 <form class="bar" method="get"><div><label>Tampilkan</label><select name="kondisi" onchange="this.form.submit()"><option value="">Semua tidak layak</option>{% for k in KONDISI %}<option {{ 'selected' if f==k }}>{{ k }}</option>{% endfor %}</select></div></form>
-{% if rows %}<div class="tw"><table><tr><th>Kode</th><th>Judul</th><th>Mapel</th><th>Kelas</th><th>Kondisi</th><th>Lokasi</th><th>Catatan</th><th>Aksi cepat</th></tr>
-{% for b in rows %}<tr><td><b>{{ b.kode }}</b></td><td>{{ b.judul }}</td><td>{{ b.mapel_nama }}</td><td>{{ b.kelas or '-' }}</td><td>{{ kondisi_tag(b.kondisi) }}</td><td>{{ b.lokasi }}</td><td>{{ b.catatan or '' }}</td>
+{% if rows %}<div class="tw"><table><tr><th>Kode</th><th>Judul</th><th>Mapel</th><th class="n" style="text-align:center">Kelas</th><th>Kondisi</th><th>Lokasi</th><th class="n" style="text-align:center">Catatan</th><th>Aksi cepat</th></tr>
+{% for b in rows %}<tr><td><b>{{ b.kode }}</b></td><td>{{ b.judul }}</td><td>{{ b.mapel_nama }}</td><td class="n" style="text-align:center">{{ b.kelas or '-' }}</td><td>{{ kondisi_tag(b.kondisi) }}</td><td>{{ b.lokasi }}</td><td class="n" style="text-align:center">{{ b.catatan or '' }}</td>
 <td class="aksi">{% for k in KONDISI if k!=b.kondisi and k!='Hilang' %}<form class="inline" method="post">{{ csrf() }}<input type="hidden" name="kode" value="{{ b.kode }}"><input type="hidden" name="kondisi" value="{{ k }}"><button class="btn sm sec" title="Ubah ke {{ k }}">→ {{ k }}</button></form> {% endfor %}</td></tr>{% endfor %}</table></div>
 {% else %}<div class="card empty">Tidak ada buku pada filter ini.</div>{% endif %}{% endblock %}

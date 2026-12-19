@@ -3,9 +3,9 @@
 <p class="hint">{{ j.mapel_nama }} · Kelas {{ j.kelas or '-' }} · {{ j.kategori }} · {{ j.sumber }} · <b>{{ jumlah }} buku</b></p>
 <form class="bar" method="get"><div><label>Kode buku</label><input name="q" value="{{ cari }}" placeholder="Contoh: N_0_2021_1"></div>
 <div class="fit"><button class="btn">Cari</button></div></form>
-{% if rows %}<div class="tw"><table><tr><th>Kode</th><th>Kondisi</th><th>Status</th><th>Lokasi</th><th>Catatan</th><th></th></tr>
-{% for b in rows %}<tr><td><b>{{ b.kode }}</b></td><td>{{ kondisi_tag(b.kondisi) }}</td>
-<td>{% if b.dipinjam %}<span class="tag warn">Dipinjam</span>{% elif b.kondisi=='Layak' %}<span class="tag ok">Tersedia</span>{% else %}-{% endif %}</td><td>{{ b.lokasi or '' }}</td><td>{{ b.catatan or '' }}</td>
+{% if rows %}<div class="tw"><table><tr><th>Kode</th><th class="n">Kondisi</th><th class="n">Status</th><th>Lokasi</th><th class="n">Catatan</th><th></th></tr>
+{% for b in rows %}<tr><td><b>{{ b.kode }}</b></td><td class="n">{{ kondisi_tag(b.kondisi) }}</td>
+<td class="n">{% if b.dipinjam %}<span class="tag warn">Dipinjam</span>{% elif b.kondisi=='Layak' %}<span class="tag ok">Tersedia</span>{% else %}-{% endif %}</td><td>{{ b.lokasi or '' }}</td><td class="n">{{ b.catatan or '' }}</td>
 <td style="white-space:nowrap"><a class="btn sm sec" href="{{ url_for('buku_edit', bid=b.id) }}">Ubah</a>
 <form class="inline" method="post" action="{{ url_for('buku_hapus', bid=b.id) }}" onsubmit="return confirm('Hapus {{ b.kode }}?')">{{ csrf() }}<button class="btn sm red">Hapus</button></form></td></tr>{% endfor %}</table></div>
 {{ pager(page, pages, total) }}{% else %}<div class="card empty">{{ 'Tidak ada buku dengan kode tersebut.' if cari else 'Judul ini belum punya buku.' }}</div>{% endif %}

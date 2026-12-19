@@ -8,8 +8,8 @@
 <div><label>Kelas</label><select name="rombel"><option value="">Semua</option>{% for r in rombels %}<option {{ 'selected' if f.rombel==r }}>{{ r }}</option>{% endfor %}</select></div>
 <div><label>Tipe</label><select name="tipe"><option value="">Semua</option><option value="siswa" {{ 'selected' if f.tipe=='siswa' }}>Siswa</option><option value="guru" {{ 'selected' if f.tipe=='guru' }}>Guru</option></select></div>
 <div class="fit"><button class="btn">Cari</button></div></form>
-{% if rows %}<div class="tw"><table><tr><th>NIS/NIP</th><th>Nama</th><th>Tipe</th><th>Kelas</th><th class="n">Dipinjam</th><th>Status</th><th></th></tr>
-{% for p in rows %}<tr><td>{{ p.nomor_id }}</td><td>{{ p.nama }}</td><td>{{ p.tipe|capitalize }}</td><td>{{ p.rombel or '-' }}</td><td class="n">{{ p.aktif }}</td>
+{% if rows %}<div class="tw"><table><tr><th>NIS/NIP</th><th>Nama</th><th class="n">Tipe</th><th class="n">Kelas</th><th class="n">Dipinjam</th><th>Status</th><th></th></tr>
+{% for p in rows %}<tr><td>{{ p.nomor_id }}</td><td>{{ p.nama }}</td><td class="n">{{ p.tipe|capitalize }}</td><td class="n">{{ p.rombel or '-' }}</td><td class="n">{{ p.aktif }}</td>
 <td>{% if p.hilang %}<span class="tag bad">Diblokir – buku hilang</span>{% else %}<span class="tag ok">Aktif</span>{% endif %}</td>
 <td><a class="btn sm sec" href="{{ url_for('peminjam_detail', pid=p.id) }}">Detail</a>
 <form class="inline" method="post" action="{{ url_for('peminjam_hapus', pid=p.id) }}" onsubmit="return confirm('Hapus?')">{{ csrf() }}<button class="btn sm red">Hapus</button></form></td></tr>{% endfor %}</table></div>
