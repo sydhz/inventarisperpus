@@ -697,11 +697,13 @@ def penghapusan():
                     COALESCE(ph.alasan, e.catatan) AS catatan,
                     ph.tanggal_usulan, ph.status_persetujuan,
                     b.judul_buku AS judul, b.tingkat_kelas AS kelas, b.kategori,
+                    CAST(substr(b.jadwal_pengadaan,1,4) AS INTEGER) AS tahun,
                     b.kode_mapel, m.nama mapel_nama
                  FROM eksemplar_buku e
                  JOIN buku b ON b.id_buku = e.id_buku
                  JOIN mapel m ON m.kode = b.kode_mapel
-                 LEFT JOIN penghapusan_buku ph ON ph.id_eksemplar = e.id_eksemplar
+                 LEFT JOIN penghapusan_buku ph ON ph.id_penghapusan =
+                      (SELECT MAX(id_penghapusan) FROM penghapusan_buku WHERE id_eksemplar = e.id_eksemplar)
                  WHERE e.kondisi_buku='Usulan Penghapusan'
                  ORDER BY b.kode_mapel, e.nomor_induk""")
     return render_template("penghapusan.html", rows=rows)

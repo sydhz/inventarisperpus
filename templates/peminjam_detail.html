@@ -6,4 +6,4 @@
 <td>{% if r.status=='Dipinjam' %}<form class="inline" method="post" action="{{ url_for('pinjaman_hilang', pid=r.id) }}" onsubmit="return confirm('Tandai hilang?')">{{ csrf() }}<button class="btn sm amber">Tandai hilang</button></form>
 {% elif r.status=='Hilang' %}<form class="inline" method="post" action="{{ url_for('pinjaman_diganti', pid=r.id) }}">{{ csrf() }}<button class="btn sm">Sudah diganti</button></form>{% endif %}</td></tr>
 {% else %}<tr><td colspan="8" class="empty">Belum ada riwayat.</td></tr>{% endfor %}</table></div>
-<p><a href="{{ url_for('peminjam') }}">← Kembali</a></p>{% endblock %}
+<p><a class="btn sm sec" href="{{ url_for('peminjam') }}">← Kembali</a></p>{% endblock %}
