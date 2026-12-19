@@ -16,6 +16,7 @@
 {% set layak = s.layak or 0 %}{% set rusak = s.rusak or 0 %}{% set usulan = s.usulan or 0 %}{% set hilang = s.hilang or 0 %}
 {% set lain = total - layak - rusak - usulan - hilang %}
 {% set pct = ((layak * 100 / total)|round|int) if total else 0 %}
+{% set lv = 'baik' if pct >= 80 else ('sedang' if pct >= 60 else 'buruk') %}
 
 <div class="dash">
 
@@ -31,9 +32,9 @@
       <a class="dbtn" href="{{ url_for('kembali') }}">Pengembalian</a>
     </div>
   </div>
-  <div class="gauge" style="--p:{{ pct }}" role="img" aria-label="{{ pct }} persen buku berkondisi layak">
+  <div class="gauge g-{{ lv }}" style="--p:{{ pct }}" role="img" aria-label="{{ pct }} persen buku berkondisi layak">
     <svg viewBox="0 0 132 132" aria-hidden="true">
-      <defs><linearGradient id="gr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38b0e8"/><stop offset="1" stop-color="#bff0ff"/></linearGradient></defs>
+      <defs><linearGradient id="gr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38b0e8"/><stop offset="1" stop-color="#bff0ff"/></linearGradient><linearGradient id="gr-sedang" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f5b301"/><stop offset="1" stop-color="#fff0b3"/></linearGradient><linearGradient id="gr-buruk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ef4444"/><stop offset="1" stop-color="#fecaca"/></linearGradient></defs>
       <circle class="g-track" cx="66" cy="66" r="52"/>
       <circle class="g-tick" cx="66" cy="66" r="60"/>
       <circle class="g-val" cx="66" cy="66" r="52"/>

@@ -174,6 +174,11 @@ header.top{animation:turun .45s ease backwards}
 .g-mid b{font:800 34px/1 var(--mono);color:#fff;font-variant-numeric:tabular-nums}
 .g-mid b small{font-size:16px;color:#8fd6f7;margin-left:1px}
 .g-mid span{margin-top:6px;max-width:66%;font:700 9.5px/1.35 var(--mono);letter-spacing:1.1px;text-transform:uppercase;color:#bde0f4}
+/* warna gauge menurut persentase: >=80 biru (bawaan), 60-79 kuning, <60 merah */
+.g-sedang{filter:drop-shadow(0 0 18px rgba(245,179,1,.45))}
+.g-sedang .g-val{stroke:url(#gr-sedang)}.g-sedang .g-mid b small{color:#fde68a}
+.g-buruk{filter:drop-shadow(0 0 18px rgba(239,68,68,.5))}
+.g-buruk .g-val{stroke:url(#gr-buruk)}.g-buruk .g-mid b small{color:#fca5a5}
 
 /* ---------- judul seksi ---------- */
 .dash h2.sec{display:flex;align-items:center;gap:12px;margin:26px 0 12px;font:700 12px/1 var(--mono);letter-spacing:1.6px;text-transform:uppercase;color:var(--blue-d)}
