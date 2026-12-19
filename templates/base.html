@@ -6,7 +6,7 @@
 {% block head %}{% endblock %}</head>
 <body>
 {% if user %}
-<header class="top"><div class="brand"><img class="logo" src="{{ url_for('static', filename='img/logo.png') }}" alt="Logo SMPN 2 Cilawu" draggable="false">Perpustakaan SMP</div>
+<header class="top"><div class="brand"><img class="logo" src="{{ url_for('static', filename='img/logo.png') }}" alt="Logo SMPN 2 Cilawu" draggable="false">Perpustakaan SMP 2 Cilawu</div>
  <div class="who">{{ user.nama }} ({{ 'Admin' if user.role=='admin' else 'Siswa' }})
  <form method="post" action="{{ url_for('logout') }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn sm ghost">Keluar</button></form></div></header>
 {% set ep = request.endpoint %}

@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% from "macros.html" import csrf, pager, kondisi_tag with context %}{% block body %}
 <h1>{{ j.judul }}</h1>
 <p class="hint">{{ j.mapel_nama }} · Kelas {{ j.kelas or '-' }} · {{ j.kategori }} · {{ j.sumber }} · <b>{{ jumlah }} buku</b></p>
-<form class="bar" method="get"><div><label>Kode buku</label><input name="q" value="{{ cari }}" placeholder="mis. N_0_2021_1"></div>
+<form class="bar" method="get"><div><label>Kode buku</label><input name="q" value="{{ cari }}" placeholder="Contoh: N_0_2021_1"></div>
 <div class="fit"><button class="btn">Cari</button></div></form>
 {% if rows %}<div class="tw"><table><tr><th>Kode</th><th>Kondisi</th><th>Status</th><th>Lokasi</th><th>Catatan</th><th></th></tr>
 {% for b in rows %}<tr><td><b>{{ b.kode }}</b></td><td>{{ kondisi_tag(b.kondisi) }}</td>
