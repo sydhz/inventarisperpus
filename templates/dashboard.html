@@ -93,7 +93,7 @@
   </section>
 </div>
 
-<h2 class="sec"><span>Novel/buku umum terlambat</span>{% if telat %}<em class="badge">{{ telat|length }}</em>{% endif %}</h2>
+<h2 class="sec"><span>Novel/buku umum terlambat</span></h2>
 {% if telat %}<div class="tw"><table><tr><th>Kode</th><th>Judul</th><th>Peminjam</th><th>Jatuh tempo</th><th class="n">Telat</th><th class="n">Denda berjalan</th></tr>
 {% for t in telat %}<tr><td class="kode">{{ t.kode }}</td><td>{{ t.judul }}</td><td>{{ t.nama }} ({{ t.rombel or 'Guru' }})</td><td>{{ tgl_id(t.jatuh_tempo) }}</td><td class="n"><span class="late">{{ t.hari }} hari</span></td><td class="n">{{ rupiah(t.hari*DENDA) }}</td></tr>{% endfor %}</table></div>
 {% else %}<div class="panel ok-empty"><span class="ic">{{ ico('layak') }}</span>Tidak ada keterlambatan 🎉</div>{% endif %}
