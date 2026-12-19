@@ -1,6 +1,5 @@
 {% extends "base.html" %}
 {% block title %}Dashboard · Inventaris Perpustakaan{% endblock %}
-{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">{% endblock %}
 {% block body %}
 {% macro ico(n) %}<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 {% if n=='buku' %}<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/>

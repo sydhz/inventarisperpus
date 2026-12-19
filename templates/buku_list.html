@@ -6,7 +6,7 @@
 <div><label>Mapel</label><select name="mapel"><option value="">Semua</option>{% for m in mapel %}<option value="{{ m.kode }}" {{ 'selected' if f.mapel==m.kode }}>{{ m.kode }} – {{ m.nama }}</option>{% endfor %}</select></div>
 <div><label>Kategori</label><select name="kategori"><option value="">Semua</option>{% for k in KATEGORI %}<option {{ 'selected' if f.kategori==k }}>{{ k }}</option>{% endfor %}</select></div>
 <div><label>Kondisi</label><select name="kondisi"><option value="">Semua</option>{% for k in KONDISI %}<option {{ 'selected' if f.kondisi==k }}>{{ k }}</option>{% endfor %}</select></div>
-<div class="fit"><button class="btn">Filter</button></div></form>
+<div class="fit"><button class="btn">Cari</button></div></form>
 {% if rows %}<div class="tw"><table><tr><th>Kode</th><th>Judul</th><th>Mapel</th><th>Kelas</th><th>Kategori</th><th>Sumber</th><th>Masuk</th><th>Kondisi</th><th>Status</th><th>Lokasi</th><th></th></tr>
 {% for b in rows %}<tr><td><b>{{ b.kode }}</b></td><td>{{ b.judul }}</td><td>{{ b.mapel_nama }}</td><td>{{ b.kelas or '-' }}</td><td>{{ b.kategori }}</td><td>{{ b.sumber }}</td>
 <td>{% if b.bulan %}{{ BULAN[b.bulan] }} {% endif %}{{ b.tahun or '' }}</td><td>{{ kondisi_tag(b.kondisi) }}</td>

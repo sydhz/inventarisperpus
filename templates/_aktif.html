@@ -1,4 +1,12 @@
+{% set ada_filter = af.q or af.rombel or af.jenis %}
+<form class="bar" method="get" action="{{ url_for(request.endpoint) }}#aktif">
+<div><label>Cari</label><input name="q" value="{{ af.q }}" placeholder="kode / judul / nama / NIS"></div>
+<div><label>Rombel</label><select name="rombel"><option value="">Semua</option>{% for r in rombels %}<option {{ 'selected' if af.rombel==r }}>{{ r }}</option>{% endfor %}<option value="guru" {{ 'selected' if af.rombel=='guru' }}>Guru</option></select></div>
+<div><label>Jenis</label><select name="jenis"><option value="">Semua</option>{% for j in ('Paket','Novel','Umum') %}<option {{ 'selected' if af.jenis==j }}>{{ j }}</option>{% endfor %}</select></div>
+<div class="fit"><button class="btn">Cari</button></div></form>
+{% if ada_filter %}<p class="hint">Hasil pencarian: {{ atotal }} pinjaman aktif{% if atotal > aktif|length %} (menampilkan {{ aktif|length }} teratas){% endif %}.</p>
+{% elif atotal > aktif|length %}<p class="hint">Menampilkan {{ aktif|length }} dari {{ atotal }} pinjaman aktif. Gunakan pencarian untuk melihat yang lain.</p>{% endif %}
 {% if aktif %}<div class="tw"><table><tr><th>Kode</th><th>Judul</th><th>Peminjam</th><th>Jenis</th><th>Pinjam</th><th>Jatuh tempo</th></tr>
 {% for r in aktif %}<tr><td><b>{{ r.kode }}</b></td><td>{{ r.judul }}</td><td>{{ r.nama }} ({{ r.rombel or 'Guru' }})</td><td>{{ r.jenis }}</td><td>{{ tgl_id(r.tgl_pinjam) }}</td>
 <td>{% if r.jatuh_tempo %}{{ tgl_id(r.jatuh_tempo) }}{% if r.jatuh_tempo < today %} <span class="tag bad">terlambat</span>{% endif %}{% else %}-{% endif %}</td></tr>{% endfor %}</table></div>
-{% else %}<div class="card empty">Tidak ada pinjaman aktif.</div>{% endif %}
+{% else %}<div class="card empty">{{ 'Tidak ada pinjaman aktif yang cocok dengan pencarian.' if ada_filter else 'Tidak ada pinjaman aktif.' }}</div>{% endif %}

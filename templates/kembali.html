@@ -7,7 +7,7 @@
 {% if tukar %}<div class="card" style="border-color:#e0b34a;background:#fffaf0"><b>Toleransi penukaran kode</b>
 <p>{{ tukar.kode }} saat ini tercatat atas nama <b>{{ tukar.lain }}</b>, sedangkan peminjam memegang <b>{{ tukar.milik }}</b> (mapel &amp; kelas sama). Jika memang kedua siswa saling bertukar buku, catat penukaran agar data sesuai.</p>
 <form method="post" action="{{ url_for('kembali_tukar') }}">{{ csrf() }}<input type="hidden" name="peminjam" value="{{ tukar.peminjam }}"><input type="hidden" name="kode" value="{{ tukar.kode }}"><input type="hidden" name="tgl" value="{{ tukar.tgl }}"><button class="btn amber">Catat penukaran &amp; kembalikan</button></form></div>{% endif %}
-<h2>Pinjaman aktif</h2>{% include "_aktif.html" %}{% endblock %}
+<h2 id="aktif">Pinjaman aktif</h2>{% include "_aktif.html" %}{% endblock %}
 {% block script %}<script>
 const kode=document.getElementById('kode'),tgl=document.getElementById('tgl'),pv=document.getElementById('pv');
 const go=debounce(async()=>{

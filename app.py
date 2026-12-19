@@ -468,8 +468,7 @@ def buku_list():
     rows = q(f"""SELECT e.id_eksemplar AS id, e.id_buku, e.kode_eksemplar AS kode, e.nomor_induk AS no_induk,
                     e.kondisi_buku AS kondisi, e.status_sirkulasi, e.lokasi, e.catatan,
                     b.judul_buku AS judul, b.tingkat_kelas AS kelas, b.kategori,
-                    b.sumber_dana AS sumber, b.jadwal_pengadaan, CAST(substr(b.jadwal_pengadaan,1,4) AS INTEGER) AS tahun,
-                    CAST(NULLIF(substr(b.jadwal_pengadaan,6,2),'') AS INTEGER) AS bulan, b.stok_total, b.stok_teredia,
+                    b.sumber_dana AS sumber, b.jadwal_pengadaan, b.stok_total, b.stok_teredia,
                     b.kode_mapel, m.nama mapel_nama,
                     (SELECT COUNT(*) FROM detail_peminjaman dp
                      WHERE dp.id_eksemplar=e.id_eksemplar AND dp.status_kembali='Dipinjam') dipinjam
@@ -579,8 +578,7 @@ def buku_edit(bid):
     row = q("""SELECT e.id_eksemplar AS id, e.id_buku, e.kode_eksemplar AS kode, e.nomor_induk AS no_induk,
                     e.kondisi_buku AS kondisi, e.status_sirkulasi, e.lokasi, e.catatan,
                     b.judul_buku AS judul, b.tingkat_kelas AS kelas, b.kategori,
-                    b.sumber_dana AS sumber, b.jadwal_pengadaan, CAST(substr(b.jadwal_pengadaan,1,4) AS INTEGER) AS tahun,
-                    CAST(NULLIF(substr(b.jadwal_pengadaan,6,2),'') AS INTEGER) AS bulan, b.kode_mapel
+                    b.sumber_dana AS sumber, b.jadwal_pengadaan, b.kode_mapel
                  FROM eksemplar_buku e
                  JOIN buku b ON b.id_buku = e.id_buku
                  WHERE e.id_eksemplar=?""", (bid,), one=True) or abort(404)
@@ -817,6 +815,43 @@ def _opsi_peminjam():
     return [label_peminjam(p) for p in rows]
 
 
+ROMBELS = [f"{k}{h}" for k in "789" for h in "ABCDEFG"]
+
+
+def _aktif_ctx(order):
+    """Daftar pinjaman aktif (halaman Peminjaman & Pengembalian) + filter pencarian:
+    ?q= (kode/judul/nama/NIS), ?rombel= (7A–9G atau 'guru'), ?jenis= (Paket/Novel/Umum)."""
+    af = {k: request.args.get(k, "").strip() for k in ("q", "rombel", "jenis")}
+    where, args = ["dp.status_kembali='Dipinjam'"], []
+    if af["q"]:
+        where.append("(e.kode_eksemplar LIKE ? OR b.judul_buku LIKE ? "
+                     "OR a.nama_anggota LIKE ? OR a.nomor_id LIKE ?)")
+        args += [f"%{af['q']}%"] * 4
+    if af["rombel"] == "guru":
+        where.append("a.jenis_anggota='guru'")
+    elif af["rombel"]:
+        where.append("r.nama_rombel=?")
+        args.append(af["rombel"])
+    if af["jenis"]:
+        where.append("p.jenis_peminjaman=?")
+        args.append(af["jenis"])
+    dari = """FROM detail_peminjaman dp
+                 JOIN peminjaman p ON p.id_peminjaman = dp.id_peminjaman
+                 JOIN eksemplar_buku e ON e.id_eksemplar = dp.id_eksemplar
+                 JOIN buku b ON b.id_buku = e.id_buku
+                 JOIN anggota a ON a.id_anggota = p.id_anggota
+                 LEFT JOIN rombel r ON r.id_rombel = a.id_rombel
+                 WHERE """ + " AND ".join(where)
+    total = q("SELECT COUNT(*) c " + dari, args, one=True)["c"]
+    batas = 200 if any(af.values()) else 30
+    aktif = q("""SELECT dp.id_detail AS id, p.id_peminjaman, p.jenis_peminjaman AS jenis,
+                    p.tanggal_peminjaman AS tgl_pinjam, p.tanggal_jatuh_tempo AS jatuh_tempo,
+                    e.kode_eksemplar AS kode, b.judul_buku AS judul,
+                    a.nama_anggota AS nama, r.nama_rombel AS rombel, a.jenis_anggota AS tipe
+                 """ + dari + f" ORDER BY {order} LIMIT {batas}", args)
+    return dict(aktif=aktif, af=af, atotal=total, rombels=ROMBELS)
+
+
 @app.route("/pinjam", methods=["GET", "POST"])
 @admin_required
 def pinjam():
@@ -884,19 +919,7 @@ def pinjam():
                   + (f" Jatuh tempo {tgl_id(jt)}." if jt else ""), "ok")
         return redirect(url_for("pinjam"))
 
-    aktif = q("""SELECT dp.id_detail AS id, p.id_peminjaman, p.jenis_peminjaman AS jenis,
-                    p.tanggal_peminjaman AS tgl_pinjam, p.tanggal_jatuh_tempo AS jatuh_tempo,
-                    e.kode_eksemplar AS kode, b.judul_buku AS judul,
-                    a.nama_anggota AS nama, r.nama_rombel AS rombel, a.jenis_anggota AS tipe
-                 FROM detail_peminjaman dp
-                 JOIN peminjaman p ON p.id_peminjaman = dp.id_peminjaman
-                 JOIN eksemplar_buku e ON e.id_eksemplar = dp.id_eksemplar
-                 JOIN buku b ON b.id_buku = e.id_buku
-                 JOIN anggota a ON a.id_anggota = p.id_anggota
-                 LEFT JOIN rombel r ON r.id_rombel = a.id_rombel
-                 WHERE dp.status_kembali='Dipinjam'
-                 ORDER BY dp.id_detail DESC LIMIT 30""")
-    return render_template("pinjam.html", opsi=_opsi_peminjam(), aktif=aktif)
+    return render_template("pinjam.html", opsi=_opsi_peminjam(), **_aktif_ctx("dp.id_detail DESC"))
 
 
 def _kembalikan(pj, tgl, catatan=None):
@@ -977,19 +1000,8 @@ def kembali():
         if not ctx:
             return redirect(url_for("kembali"))
 
-    aktif = q("""SELECT dp.id_detail AS id, p.jenis_peminjaman AS jenis,
-                    p.tanggal_peminjaman AS tgl_pinjam, p.tanggal_jatuh_tempo AS jatuh_tempo,
-                    e.kode_eksemplar AS kode, b.judul_buku AS judul,
-                    a.nama_anggota AS nama, r.nama_rombel AS rombel
-                 FROM detail_peminjaman dp
-                 JOIN peminjaman p ON p.id_peminjaman = dp.id_peminjaman
-                 JOIN eksemplar_buku e ON e.id_eksemplar = dp.id_eksemplar
-                 JOIN buku b ON b.id_buku = e.id_buku
-                 JOIN anggota a ON a.id_anggota = p.id_anggota
-                 LEFT JOIN rombel r ON r.id_rombel = a.id_rombel
-                 WHERE dp.status_kembali='Dipinjam'
-                 ORDER BY p.tanggal_jatuh_tempo IS NULL, p.tanggal_jatuh_tempo LIMIT 30""")
-    return render_template("kembali.html", opsi=_opsi_peminjam(), aktif=aktif, **ctx)
+    ctx.update(_aktif_ctx("p.tanggal_jatuh_tempo IS NULL, p.tanggal_jatuh_tempo"))
+    return render_template("kembali.html", opsi=_opsi_peminjam(), **ctx)
 
 
 @app.route("/kembali/tukar", methods=["POST"])
@@ -1104,7 +1116,10 @@ def pinjaman_list():
         where.append("pj.jenis_peminjaman=?")
         args.append(request.args["jenis"])
     if request.args.get("telat"):
-        where.append("dp.status_kembali='Dipinjam' AND pj.tanggal_jatuh_tempo < ?")
+        # terlambat = (belum kembali & sudah lewat jatuh tempo) ATAU (sudah kembali tapi melewati jatuh tempo)
+        where.append("""pj.tanggal_jatuh_tempo IS NOT NULL AND (
+                          (dp.status_kembali='Dipinjam' AND pj.tanggal_jatuh_tempo < ?)
+                          OR (dp.tanggal_kembali IS NOT NULL AND dp.tanggal_kembali > pj.tanggal_jatuh_tempo))""")
         args.append(today().isoformat())
     s = request.args.get("q", "").strip()
     if s:
@@ -1118,15 +1133,19 @@ def pinjaman_list():
               JOIN anggota a ON a.id_anggota = pj.id_anggota
               LEFT JOIN rombel r ON r.id_rombel = a.id_rombel"""
     total = q(f"SELECT COUNT(*) c {base} WHERE {W}", args, one=True)["c"]
+    tot_denda = q(f"SELECT COALESCE(SUM(dp.denda), 0) s {base} WHERE {W}", args, one=True)["s"]
     page, pages, off = paginate(total)
     rows = q(f"""SELECT dp.id_detail AS id, pj.jenis_peminjaman AS jenis,
                     pj.tanggal_peminjaman AS tgl_pinjam, pj.tanggal_jatuh_tempo AS jatuh_tempo,
                     dp.tanggal_kembali AS tgl_kembali, dp.status_kembali AS status, dp.denda,
                     e.kode_eksemplar AS kode, b.judul_buku AS judul,
-                    a.nama_anggota AS nama, r.nama_rombel AS rombel
+                    a.nama_anggota AS nama, r.nama_rombel AS rombel,
+                    CASE WHEN dp.status_kembali='Dipinjam' AND pj.tanggal_jatuh_tempo < ?
+                         THEN CAST(julianday(?) - julianday(pj.tanggal_jatuh_tempo) AS INTEGER) END AS telat_hari
                  {base} WHERE {W}
-                 ORDER BY dp.id_detail DESC LIMIT {PER_PAGE} OFFSET {off}""", args)
-    return render_template("pinjaman.html", rows=rows, total=total, page=page, pages=pages,
+                 ORDER BY dp.id_detail DESC LIMIT {PER_PAGE} OFFSET {off}""",
+             [today().isoformat(), today().isoformat()] + args)
+    return render_template("pinjaman.html", rows=rows, total=total, tot_denda=tot_denda, page=page, pages=pages,
                            f=request.args, hari_ini=today().isoformat())
 
 
@@ -1255,8 +1274,10 @@ def laporan():
     if sem not in ("Ganjil", "Genap") or not re.fullmatch(r"\d{4}/\d{4}", ta):
         abort(400)
     awal, akhir, inv, trx, ringkas = data_laporan(ta, sem)
+    inv_paket = [r for r in inv if r["kategori"] == "Paket"]
+    inv_non = [r for r in inv if r["kategori"] != "Paket"]   # Novel + Umum
     return render_template("laporan.html", opts=opts, sel=f"{ta}|{sem}", ta=ta, sem=sem, awal=awal, akhir=akhir,
-                           inv=inv, trx=trx, ringkas=ringkas, tot_denda=sum(r["denda"] or 0 for r in ringkas))
+                           inv=inv, inv_paket=inv_paket, inv_non=inv_non, trx=trx, ringkas=ringkas, tot_denda=sum(r["denda"] or 0 for r in ringkas))
 
 
 @app.route("/laporan/csv")
@@ -1270,9 +1291,11 @@ def laporan_csv():
     out = io.StringIO()
     w = csv.writer(out)
     if jenis == "inventaris":
-        w.writerow(["Kode Mapel", "Mapel", "Kelas", "Kategori", "Total", "Layak", "Rusak", "Usulan Penghapusan", "Hilang", "Baru Semester Ini"])
-        for r in inv:
-            w.writerow([r["kode"], r["nama"], r["kelas"] or "-", r["kategori"], r["total"], r["layak"], r["rusak"], r["usulan"], r["hilang"], r["baru"]])
+        w.writerow(["Kelompok", "Kode Mapel", "Mapel", "Kelas", "Kategori", "Total", "Layak", "Rusak", "Usulan Penghapusan", "Hilang", "Baru Semester Ini"])
+        for kel, rows in (("Buku Paket", [r for r in inv if r["kategori"] == "Paket"]),
+                          ("Novel / Non-akademis", [r for r in inv if r["kategori"] != "Paket"])):
+            for r in rows:
+                w.writerow([kel, r["kode"], r["nama"], r["kelas"] or "-", r["kategori"], r["total"], r["layak"], r["rusak"], r["usulan"], r["hilang"], r["baru"]])
     else:
         w.writerow(["Tgl Pinjam", "Kode", "Judul", "Peminjam", "Rombel", "Jenis", "Jatuh Tempo", "Tgl Kembali", "Status", "Denda"])
         for r in trx:
