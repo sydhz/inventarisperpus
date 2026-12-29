@@ -110,6 +110,20 @@ def sinkron_stok_buku(db, id_buku):
     )
 
 
+def pulihkan_status_eksemplar(db):
+    """Eksemplar berstatus 'Dipinjam' tanpa pinjaman aktif dikembalikan ke status sebenarnya."""
+    macet = db.execute("""SELECT id_eksemplar, id_buku FROM eksemplar_buku e
+                          WHERE status_sirkulasi='Dipinjam' AND NOT EXISTS (
+                              SELECT 1 FROM detail_peminjaman dp
+                              WHERE dp.id_eksemplar=e.id_eksemplar AND dp.status_kembali='Dipinjam')""").fetchall()
+    for id_eksemplar, id_buku in macet:
+        db.execute("""UPDATE eksemplar_buku SET status_sirkulasi=
+                        CASE WHEN kondisi_buku='Layak' THEN 'Tersedia' ELSE 'Tidak Tersedia' END
+                      WHERE id_eksemplar=?""", (id_eksemplar,))
+        sinkron_stok_buku(db, id_buku)
+    db.commit()
+
+
 def init_db():
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     db = sqlite3.connect(DB_PATH)
@@ -150,6 +164,7 @@ def init_db():
             "INSERT INTO users(nama_lengkap,username,password,role) VALUES (?,?,?,?)",
             ("Akun Siswa", "siswa", generate_password_hash("siswa123"), "siswa")
         )
+    pulihkan_status_eksemplar(db)
     db.commit()
     db.close()
 
@@ -859,7 +874,7 @@ def peminjam_detail(pid):
     riwayat = q("""SELECT dp.id_detail AS id, p.id_peminjaman, p.jenis_peminjaman AS jenis,
                       p.tanggal_peminjaman AS tgl_pinjam, p.tanggal_jatuh_tempo AS jatuh_tempo,
                       dp.tanggal_kembali AS tgl_kembali, dp.status_kembali AS status,
-                      dp.denda, dp.catatan, e.kode_eksemplar AS kode, b.judul_buku AS judul
+                      dp.denda, dp.catatan, """ + SQL_KODE + """ AS kode, b.judul_buku AS judul
                    FROM detail_peminjaman dp
                    JOIN peminjaman p ON p.id_peminjaman = dp.id_peminjaman
                    JOIN eksemplar_buku e ON e.id_eksemplar = dp.id_eksemplar
@@ -901,7 +916,7 @@ def _aktif_ctx(order):
     af = {k: request.args.get(k, "").strip() for k in ("q", "rombel", "jenis")}
     where, args = ["dp.status_kembali='Dipinjam'"], []
     if af["q"]:
-        where.append("(e.kode_eksemplar LIKE ? OR b.judul_buku LIKE ? "
+        where.append(f"({SQL_KODE} LIKE ? OR b.judul_buku LIKE ? "
                      "OR a.nama_anggota LIKE ? OR a.nomor_id LIKE ?)")
         args += [f"%{af['q']}%"] * 4
     if af["rombel"] == "guru":
@@ -923,7 +938,7 @@ def _aktif_ctx(order):
     batas = 200 if any(af.values()) else 30
     aktif = q("""SELECT dp.id_detail AS id, p.id_peminjaman, p.jenis_peminjaman AS jenis,
                     p.tanggal_peminjaman AS tgl_pinjam, p.tanggal_jatuh_tempo AS jatuh_tempo,
-                    e.kode_eksemplar AS kode, b.judul_buku AS judul,
+                    """ + SQL_KODE + """ AS kode, b.judul_buku AS judul,
                     a.nama_anggota AS nama, r.nama_rombel AS rombel, a.jenis_anggota AS tipe
                  """ + dari + f" ORDER BY {order} LIMIT {batas}", args)
     return dict(aktif=aktif, af=af, atotal=total, rombels=ROMBELS)
@@ -944,7 +959,11 @@ def pinjam():
         else:
             blok = tanggungan_hilang(p["id_anggota"])
             akt = pinjaman_aktif(b["id_eksemplar"])
-            if blok:
+            # Siswa hanya boleh meminjam buku kelasnya sendiri (semua kategori).
+            # Buku tanpa tingkat kelas (novel/umum) bebas dipinjam; guru tidak dibatasi.
+            if p["tipe"] == "siswa" and b["kelas"] and b["kelas"] != p["kelas"]:
+                err = f"Kelas {p['kelas']} tidak dapat meminjam buku kelas {b['kelas']}"
+            elif blok:
                 err = (f"DITOLAK: {p['nama']} memiliki tanggungan buku hilang "
                        f"({', '.join(x['kode'] for x in blok)}). Peminjaman diblokir hingga status 'Sudah Diganti'.")
             elif b["kondisi"] != "Layak":
@@ -952,10 +971,21 @@ def pinjam():
             elif akt or b["status_sirkulasi"] == "Dipinjam":
                 nama_akt = akt["nama"] if akt else "peminjam lain"
                 err = f"Buku {b['kode']} sedang dipinjam oleh {nama_akt}."
+            elif b["kategori"] != "Paket" and (pegang := q("""SELECT e.kode_eksemplar AS kode,
+                            pj.tanggal_jatuh_tempo AS jatuh_tempo
+                        FROM detail_peminjaman dp
+                        JOIN peminjaman pj ON pj.id_peminjaman = dp.id_peminjaman
+                        JOIN eksemplar_buku e ON e.id_eksemplar = dp.id_eksemplar
+                        WHERE pj.id_anggota=? AND dp.status_kembali='Dipinjam'
+                          AND pj.jenis_peminjaman IN ('Novel','Umum')""", (p["id_anggota"],))):
+                daftar = []
+                for x in pegang:
+                    hari = hitung_denda(x["jatuh_tempo"], today())[0]
+                    daftar.append(x["kode"] + (f" (terlambat {hari} hari)" if hari else ""))
+                err = (f"DITOLAK: {p['nama']} belum mengembalikan {', '.join(daftar)}. "
+                       "Kembalikan dulu sebelum meminjam novel atau buku umum lagi.")
             elif b["kategori"] == "Paket":
-                if p["tipe"] == "siswa" and b["kelas"] != p["kelas"]:
-                    err = f"Buku paket kelas {b['kelas']} tidak untuk siswa kelas {p['kelas']} ({p['rombel']})."
-                elif p["tipe"] == "siswa" and q("""SELECT 1 FROM detail_peminjaman dp
+                if p["tipe"] == "siswa" and q("""SELECT 1 FROM detail_peminjaman dp
                         JOIN peminjaman pj ON pj.id_peminjaman = dp.id_peminjaman
                         JOIN eksemplar_buku e ON e.id_eksemplar = dp.id_eksemplar
                         JOIN buku x ON x.id_buku = e.id_buku
@@ -999,6 +1029,34 @@ def pinjam():
     return render_template("pinjam.html", opsi=_opsi_peminjam(), **_aktif_ctx("dp.id_detail DESC"))
 
 
+AWALAN_TERCATAT = "Kode tercatat: "
+SQL_KODE = (f"CASE WHEN dp.status_kembali='Dipinjam' AND dp.catatan LIKE '{AWALAN_TERCATAT}%' "
+            f"THEN substr(dp.catatan, {len(AWALAN_TERCATAT) + 1}) ELSE e.kode_eksemplar END")
+
+
+def kode_tercatat(catatan, kode_fisik):
+    if catatan and catatan.startswith(AWALAN_TERCATAT):
+        return catatan[len(AWALAN_TERCATAT):]
+    return kode_fisik
+
+
+def pinjaman_untuk_kembali(id_anggota, b):
+    """Pinjaman aktif milik peminjam yang cocok dengan buku yang dibawa: kode yang sama
+    didahulukan, lalu judul & tingkat kelas yang sama (kode boleh beda)."""
+    return q("""SELECT dp.*, p.tanggal_jatuh_tempo AS jatuh_tempo, p.jenis_peminjaman AS jenis,
+                   e.kode_eksemplar AS kode, e.id_buku, a.nama_anggota AS nama
+                FROM detail_peminjaman dp
+                JOIN peminjaman p ON p.id_peminjaman = dp.id_peminjaman
+                JOIN eksemplar_buku e ON e.id_eksemplar = dp.id_eksemplar
+                JOIN buku x ON x.id_buku = e.id_buku
+                JOIN anggota a ON a.id_anggota = p.id_anggota
+                WHERE p.id_anggota=? AND dp.status_kembali='Dipinjam'
+                  AND (e.id_eksemplar=? OR (lower(trim(x.judul_buku))=lower(trim(?))
+                                            AND x.tingkat_kelas IS ?))
+                ORDER BY e.id_eksemplar<>?, p.tanggal_peminjaman, dp.id_detail""",
+             (id_anggota, b["id_eksemplar"], b["judul"], b["kelas"], b["id_eksemplar"]), one=True)
+
+
 def _kembalikan(pj, tgl, catatan=None):
     telat, denda = hitung_denda(pj["jatuh_tempo"], tgl)
     db = get_db()
@@ -1014,6 +1072,8 @@ def _kembalikan(pj, tgl, catatan=None):
     ).fetchone()
     if eksemplar:
         sirkulasi = "Tersedia" if eksemplar["kondisi_buku"] == "Layak" else "Tidak Tersedia"
+        if pinjaman_aktif(pj["id_eksemplar"]):
+            sirkulasi = "Dipinjam"  # kode ini masih tercatat dipinjam orang lain
         db.execute(
             "UPDATE eksemplar_buku SET status_sirkulasi=? WHERE id_eksemplar=?",
             (sirkulasi, pj["id_eksemplar"])
@@ -1043,81 +1103,44 @@ def kembali():
         if not p or not b:
             flash("Error: " + ("peminjam tidak ditemukan." if not p else "kode buku tidak ditemukan."), "error")
             return redirect(url_for("kembali"))
-        pj = q("""SELECT dp.*, p.tanggal_jatuh_tempo AS jatuh_tempo
-                FROM detail_peminjaman dp
-                JOIN peminjaman p ON p.id_peminjaman = dp.id_peminjaman
-                WHERE dp.id_eksemplar=? AND p.id_anggota=? AND dp.status_kembali='Dipinjam'""",
-               (b["id_eksemplar"], p["id_anggota"]), one=True)
-        if pj:
-            telat, denda = _kembalikan(pj, tgl)
-            msg = f"{b['kode']} dikembalikan oleh {p['nama']}."
-            if pj["jatuh_tempo"]:
-                msg += f" Terlambat {telat} hari, denda {rupiah(denda)}." if telat else " Tepat waktu, tanpa denda."
-            flash(msg, "ok")
+        lain = pinjaman_aktif(b["id_eksemplar"])
+        if not lain:
+            flash(f"Error: buku {b['kode']} sedang tidak dipinjam (sudah ada di perpustakaan).", "error")
+            return redirect(url_for("kembali"))
+        pj = pinjaman_untuk_kembali(p["id_anggota"], b)
+        if not pj:
+            flash(f"Error: {p['nama']} tidak sedang meminjam buku berjudul '{b['judul']}'"
+                  + (f" kelas {b['kelas']}." if b["kelas"] else "."), "error")
             return redirect(url_for("kembali"))
 
-        lain = pinjaman_aktif(b["id_eksemplar"])
-        if lain:
-            msg = (f"Error: kode {b['kode']} tercatat dipinjam oleh {lain['nama']} ({lain['rombel'] or 'Guru'}), "
-                   f"bukan {p['nama']}. Data tidak sesuai, pengembalian tidak diproses.")
-            milik = q("""SELECT dp.*, p.tanggal_jatuh_tempo AS jatuh_tempo, e.kode_eksemplar AS kode
-                         FROM detail_peminjaman dp
-                         JOIN peminjaman p ON p.id_peminjaman = dp.id_peminjaman
-                         JOIN eksemplar_buku e ON e.id_eksemplar = dp.id_eksemplar
-                         JOIN buku x ON x.id_buku = e.id_buku
-                         WHERE p.id_anggota=? AND dp.status_kembali='Dipinjam'
-                           AND x.kategori='Paket' AND x.kode_mapel=? AND x.tingkat_kelas IS ?""",
-                      (p["id_anggota"], b["kode_mapel"], b["kelas"]), one=True)
-            if b["kategori"] == "Paket" and milik:
-                ctx["tukar"] = dict(peminjam=request.form.get("peminjam"), kode=b["kode"],
-                                    tgl=tgl.isoformat(), milik=milik["kode"], lain=lain["nama"])
-            flash(msg, "error")
-        else:
-            flash(f"Error: buku {b['kode']} tidak sedang dipinjam oleh {p['nama']}.", "error")
-        if not ctx:
-            return redirect(url_for("kembali"))
+        # 'tercatat' = kode yang tertulis atas nama peminjam; id_eksemplar = buku fisik yang masih di luar.
+        tercatat = kode_tercatat(pj["catatan"], pj["kode"])
+        catatan = f"Kembali beda kode: {tercatat} -> {b['kode']}" if tercatat != b["kode"] else None
+        if pj["id_eksemplar"] != b["id_eksemplar"]:
+            db = get_db()
+            db.execute("UPDATE detail_peminjaman SET id_eksemplar=? WHERE id_detail=?",
+                       (b["id_eksemplar"], pj["id_detail"]))
+            # Orang lain tetap tercatat dengan kodenya sendiri, tetapi buku fisik yang
+            # belum kembali atas pinjamannya sekarang adalah kode lama peminjam ini.
+            kode_lain = kode_tercatat(lain["catatan"], b["kode"])
+            db.execute("UPDATE detail_peminjaman SET id_eksemplar=?, catatan=? WHERE id_detail=?",
+                       (pj["id_eksemplar"],
+                        None if kode_lain == pj["kode"] else AWALAN_TERCATAT + kode_lain,
+                        lain["id_detail"]))
+            sinkron_stok_buku(db, pj["id_buku"])
+            pj = dict(pj, id_eksemplar=b["id_eksemplar"])
+
+        telat, denda = _kembalikan(pj, tgl, catatan)
+        msg = f"{b['kode']} dikembalikan oleh {p['nama']}."
+        if catatan:
+            msg += f" (Tercatat dipinjam dengan kode {tercatat})"
+        if pj["jatuh_tempo"]:
+            msg += f" Terlambat {telat} hari, denda {rupiah(denda)}." if telat else " Tepat waktu, tanpa denda."
+        flash(msg, "ok")
+        return redirect(url_for("kembali"))
 
     ctx.update(_aktif_ctx("p.tanggal_jatuh_tempo IS NULL, p.tanggal_jatuh_tempo"))
     return render_template("kembali.html", opsi=_opsi_peminjam(), **ctx)
-
-
-@app.route("/kembali/tukar", methods=["POST"])
-@admin_required
-def kembali_tukar():
-    """Toleransi penukaran kode: dua siswa saling menukar buku paket yang sama mapel & kelas."""
-    p = cari_peminjam(request.form.get("peminjam"))
-    b = buku_by_kode(request.form.get("kode"))
-    tgl = parse_date(request.form.get("tgl"), today())
-    if not p or not b:
-        abort(400)
-    lain = pinjaman_aktif(b["id_eksemplar"])
-    milik = q("""SELECT dp.*, p.tanggal_jatuh_tempo AS jatuh_tempo
-                 FROM detail_peminjaman dp
-                 JOIN peminjaman p ON p.id_peminjaman = dp.id_peminjaman
-                 JOIN eksemplar_buku e ON e.id_eksemplar = dp.id_eksemplar
-                 JOIN buku x ON x.id_buku = e.id_buku
-                 WHERE p.id_anggota=? AND dp.status_kembali='Dipinjam'
-                   AND x.kategori='Paket' AND x.kode_mapel=? AND x.tingkat_kelas IS ?""",
-              (p["id_anggota"], b["kode_mapel"], b["kelas"]), one=True)
-    if not lain or not milik or b["kategori"] != "Paket":
-        flash("Penukaran tidak memenuhi syarat toleransi (harus buku paket mapel & kelas sama).", "error")
-        return redirect(url_for("kembali"))
-
-    db = get_db()
-    note = f"Tukar kode {tgl.isoformat()}"
-    db.execute("UPDATE detail_peminjaman SET id_eksemplar=?, catatan=? WHERE id_detail=?",
-               (milik["id_eksemplar"], note, lain["id_detail"]))
-    db.execute("UPDATE detail_peminjaman SET id_eksemplar=?, catatan=? WHERE id_detail=?",
-               (b["id_eksemplar"], note, milik["id_detail"]))
-    db.commit()
-
-    milik_tukar = dict(milik, id_eksemplar=b["id_eksemplar"])
-    _kembalikan(milik_tukar, tgl, note)
-    kode_lain = db.execute("SELECT kode_eksemplar FROM eksemplar_buku WHERE id_eksemplar=?",
-                           (milik["id_eksemplar"],)).fetchone()[0]
-    flash(f"Penukaran dicatat: {lain['nama']} kini memegang {kode_lain}; "
-          f"{b['kode']} dikembalikan oleh {p['nama']}.", "ok")
-    return redirect(url_for("kembali"))
 
 
 @app.route("/api/pratinjau-kembali")
@@ -1127,9 +1150,13 @@ def api_pratinjau():
     tgl = parse_date(request.args.get("tgl"), today())
     if not b:
         return jsonify(ok=False, pesan="Kode buku tidak ditemukan.")
-    pj = pinjaman_aktif(b["id_eksemplar"])
+    p = cari_peminjam(request.args.get("peminjam"))
+    lain = pinjaman_aktif(b["id_eksemplar"])
+    if not lain:
+        return jsonify(ok=False, pesan=f"{b['kode']} – {b['judul']}: buku ini sedang tidak dipinjam.")
+    pj = pinjaman_untuk_kembali(p["id_anggota"], b) if p else lain
     if not pj:
-        return jsonify(ok=False, pesan=f"{b['kode']} – {b['judul']} tidak sedang dipinjam.")
+        return jsonify(ok=False, pesan=f"{b['kode']} – {b['judul']}: peminjam ini tidak sedang meminjam judul tersebut.")
     telat, denda = hitung_denda(pj["jatuh_tempo"], tgl)
     return jsonify(ok=True, kode=b["kode"], judul=b["judul"], peminjam=pj["nama"],
                    jenis=pj["jenis"], jatuh_tempo=tgl_id(pj["jatuh_tempo"]) if pj["jatuh_tempo"] else None,
@@ -1200,7 +1227,7 @@ def pinjaman_list():
         args.append(today().isoformat())
     s = request.args.get("q", "").strip()
     if s:
-        where.append("(a.nama_anggota LIKE ? OR e.kode_eksemplar LIKE ? OR b.judul_buku LIKE ?)")
+        where.append(f"(a.nama_anggota LIKE ? OR {SQL_KODE} LIKE ? OR b.judul_buku LIKE ?)")
         args += [f"%{s}%"] * 3
     W = " AND ".join(where)
     base = """FROM detail_peminjaman dp
@@ -1214,8 +1241,8 @@ def pinjaman_list():
     page, pages, off = paginate(total)
     rows = q(f"""SELECT dp.id_detail AS id, pj.jenis_peminjaman AS jenis,
                     pj.tanggal_peminjaman AS tgl_pinjam, pj.tanggal_jatuh_tempo AS jatuh_tempo,
-                    dp.tanggal_kembali AS tgl_kembali, dp.status_kembali AS status, dp.denda,
-                    e.kode_eksemplar AS kode, b.judul_buku AS judul,
+                    dp.tanggal_kembali AS tgl_kembali, dp.status_kembali AS status, dp.denda, dp.catatan,
+                    {SQL_KODE} AS kode, b.judul_buku AS judul,
                     a.nama_anggota AS nama, r.nama_rombel AS rombel,
                     CASE WHEN dp.status_kembali='Dipinjam' AND pj.tanggal_jatuh_tempo < ?
                          THEN CAST(julianday(?) - julianday(pj.tanggal_jatuh_tempo) AS INTEGER) END AS telat_hari

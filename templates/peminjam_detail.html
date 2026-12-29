@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% from "macros.html" import csrf, status_tag with context %}{% block body %}
 {% macro tabel(rows, kosong) %}
 <div class="tw"><table><tr><th>Kode buku</th><th>Judul</th><th>Pinjam</th><th>Kembali</th><th class="n">Denda</th><th></th></tr>
-{% for r in rows %}<tr><td><b>{{ r.kode }}</b></td>
+{% for r in rows %}<tr><td><b>{{ r.kode }}</b>{% if r.catatan and r.catatan.startswith('Kembali beda kode') %}<br><small style="color:#c0392b">(kode buku tidak sesuai)</small>{% endif %}</td>
 <td>{{ r.judul }}</td>
 <td style="white-space:nowrap">{{ tgl_id(r.tgl_pinjam) }}</td>
 <td style="white-space:nowrap">{{ tgl_id(r.tgl_kembali) if r.tgl_kembali else '-' }}
